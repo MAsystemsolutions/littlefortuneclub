@@ -14,6 +14,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" onerror="var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js';document.head.appendChild(s)"></script>
 <style>
 :root{
   --em:#0f3d33; --em2:#17604f; --em-soft:#e5f0ea; --gold:#c9a227; --gold2:#e2bf52; --gold-soft:#f8efd4;
@@ -239,7 +240,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwLiCWcZTMUipgT3NN3MbtS
 const S = {
   token: null, role: null, data: null, tab: 'home', loginMode: 'member',
   club: 'Little Fortune Club', vapidKey: '', files: {}, notices: [], chat: [], chatTimer: null,
-  filter: {}, installEvt: null, signToken: new URLSearchParams(location.search).get('sign')
+  filter: {}, installEvt: null, portalToken: new URLSearchParams(location.search).get('p') || new URLSearchParams(location.search).get('sign')
 };
 let busyN = 0;
 const pads = {};
@@ -248,7 +249,7 @@ try {
   const sv = JSON.parse(sessionStorage.getItem('lfc_s') || localStorage.getItem('lfc_s') || 'null');
   if (sv && sv.token) { S.token = sv.token; S.role = sv.role; }
   const t = new URLSearchParams(location.search).get('tab'); if (t) S.tab = t;
-  const lm = localStorage.getItem('lfc_mode'); if (lm) S.loginMode = lm;
+  const lm = localStorage.getItem('lfc_mode'); if (lm === 'admin' || lm === 'member') S.loginMode = lm;
 } catch (e) {}
 
 /* ---------------- helpers ---------------- */
@@ -256,7 +257,6 @@ const $ = id => document.getElementById(id);
 const val = id => { const el = $(id); return el ? String(el.value).trim() : ''; };
 const D = () => S.data;
 const isAdmin = () => S.role === 'admin';
-const isBorrower = () => S.role === 'borrower';
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function peso(n) { return '₱' + Number(n || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 function pesoS(n) { n = Number(n || 0); return '₱' + n.toLocaleString('en-PH', { maximumFractionDigits: n % 1 ? 2 : 0 }); }
@@ -425,17 +425,16 @@ $('modal').addEventListener('click', e => { if (e.target.id === 'modal') closeMo
    ================================================================= */
 function render() {
   const app = $('app');
-  if (S.signToken) { return; } // sign page renders itself
-  if (!S.token) { app.innerHTML = S.showWall && !isStandalone() ? wallPage(installWall()) + `<div class="wrap" style="padding-top:0;text-align:center"><button class="link" onclick="S.showWall=false;render()">← Back to login</button></div>` : loginView(); return; }
-  if (isBorrower() && !isStandalone()) { app.innerHTML = wallPage(installWall({ title: 'Please use the app 📲', sub: 'Borrower accounts work inside the installed Fortune Club app, so you get your due-date reminders. Install it, then log in again.' })) + `<div class="wrap" style="padding-top:0;text-align:center"><button class="link" onclick="clearSession();render()">Log out</button></div>`; return; }
+  if (S.portalToken) { return; } // borrower portal renders itself
+  if (!S.token) { app.innerHTML = loginView(); return; }
   if (!S.data) { app.innerHTML = `<div class="center"><div><img class="logo" src="icon-192.png" alt=""><p class="muted">Loading your club…</p></div></div>`; return; }
-  if (!isAdmin() && !isBorrower()) {
+  if (!isAdmin()) {
     const m = me();
     if (m && m.Status === 'Form Needed') { app.innerHTML = shell(membershipGate(m), true); setTimeout(initPads, 60); return; }
     if (m && m.Status === 'For Approval') { app.innerHTML = shell(waitingGate(), true); return; }
     if (m && m.Status === 'Removed') { app.innerHTML = shell(`<div class="center"><div><h2 class="serif">Your access was removed.</h2><p class="muted">Please contact the admin.</p></div></div>`, true); return; }
   }
-  const views = isBorrower() ? { home: vBorrowerHome, bme: vBorrowerMe } : { home: vHome, approvals: vApprovals, deposits: vDeposits, loans: vLoans, members: vMembers, dividends: vDividends, money: vMoney, chat: vChat, rules: vRules, me: vMe, settings: vSettings };
+  const views = { home: vHome, approvals: vApprovals, deposits: vDeposits, loans: vLoans, members: vMembers, dividends: vDividends, money: vMoney, chat: vChat, rules: vRules, me: vMe, settings: vSettings };
   const nav = navItems();
   if (!nav.some(n => n[0] === S.tab)) S.tab = 'home';
   app.innerHTML = shell((views[S.tab] || vHome)());
@@ -443,7 +442,6 @@ function render() {
 }
 
 function navItems() {
-  if (isBorrower()) return [['home', '💸', 'Loans'], ['bme', '🙋', 'Me']];
   if (isAdmin()) {
     const pend = pendingCount();
     return [['home', '🏠', 'Home'], ['approvals', '✅', 'Approvals', pend], ['deposits', '🐷', 'Deposits'], ['loans', '💸', 'Loans'], ['members', '👯', 'Members'], ['dividends', '🍀', 'Dividends'], ['money', '🧾', 'Payouts & Expenses'], ['chat', '💬', 'Chat', S.tab === 'chat' ? 0 : unreadChat()], ['rules', '📜', 'Rules'], ['settings', '⚙️', 'Settings']];
@@ -464,7 +462,7 @@ function shell(content, gate) {
   const unread = unreadCount();
   const base = mobileBase(), extra = nav.filter(n => !base.includes(n[0])), mobile = [...nav.filter(n => base.includes(n[0])), ...(extra.length ? [['more', '☰', 'More', extra.reduce((a, n) => a + (n[3] || 0), 0)]] : [])];
   return `<header class="top">
-      <div class="brand"><img class="logo sm" src="icon-192.png" alt=""><div style="min-width:0"><div class="brand-name">${esc(d.settings.ClubName)}</div><div class="brand-sub">${isAdmin() ? 'Admin' : isBorrower() ? esc(d.borrower.Name) + ' · Borrower' : esc((me() || {}).Name || '')}${isBorrower() ? '' : ' · ' + fdate(d.settings.YearStart) + ' – ' + fdate(d.settings.YearEnd)}</div></div></div>
+      <div class="brand"><img class="logo sm" src="icon-192.png" alt=""><div style="min-width:0"><div class="brand-name">${esc(d.settings.ClubName)}</div><div class="brand-sub">${isAdmin() ? 'Admin' : esc((me() || {}).Name || '')} · ${fdate(d.settings.YearStart)} – ${fdate(d.settings.YearEnd)}</div></div></div>
       <div class="row" style="flex-wrap:nowrap">
         <button class="icon-btn" onclick="openNotices()" title="Notifications">🔔${unread ? `<span class="dot">${unread}</span>` : ''}</button>
         <button class="icon-btn" onclick="refresh()" title="Refresh">↻</button>
@@ -475,7 +473,7 @@ function shell(content, gate) {
     <nav class="bottom">${mobile.map(n => `<button class="${S.tab === n[0] || (n[0] === 'more' && !mobile.some(x => x[0] === S.tab)) ? 'on' : ''}" onclick="${n[0] === 'more' ? 'openMore()' : `go('${n[0]}')`}"><span class="e">${n[1]}</span>${n[2].split(' ')[0]}${n[3] ? `<span class="b">${n[3]}</span>` : ''}</button>`).join('')}</nav>`}
     <main class="wrap">${content}</main>`;
 }
-function mobileBase() { if (isBorrower()) return ['home', 'bme']; return isAdmin() ? ['home', 'approvals', 'loans', 'chat'] : ['home', 'deposits', 'loans', 'chat']; }
+function mobileBase() { return isAdmin() ? ['home', 'approvals', 'loans', 'chat'] : ['home', 'deposits', 'loans', 'chat']; }
 function openMore() {
   const base = mobileBase(), nav = navItems().filter(n => !base.includes(n[0]));
   openModal('More', `<div class="list">${nav.map(n => `<div class="item click" onclick="go('${n[0]}')"><div class="t">${n[1]} ${n[2]}</div>${n[3] ? `<span class="pill p-red">${n[3]}</span>` : '<span class="muted">›</span>'}</div>`).join('')}
@@ -486,23 +484,19 @@ function openMore() {
    LOGIN
    ================================================================= */
 function loginView() {
-  const adm = S.loginMode === 'admin', bor = S.loginMode === 'borrower';
+  const adm = S.loginMode === 'admin';
   const notSet = API_URL.indexOf('PASTE_') === 0;
   return `<div class="login"><div class="login-card">
     <img class="logo" src="icon-192.png" alt="Little Fortune Club">
     <h1 class="serif">${esc(S.club)}</h1>
     <div class="tag">✨ Ipon together, grow together</div>
-    <div class="seg"><button class="${!adm && !bor ? 'on' : ''}" onclick="S.loginMode='member';try{localStorage.setItem('lfc_mode','member')}catch(e){};render()">Member</button><button class="${bor ? 'on' : ''}" onclick="S.loginMode='borrower';try{localStorage.setItem('lfc_mode','borrower')}catch(e){};render()">Borrower</button><button class="${adm ? 'on' : ''}" onclick="S.loginMode='admin';render()">Admin</button></div>
+    <div class="seg"><button class="${!adm ? 'on' : ''}" onclick="S.loginMode='member';try{localStorage.setItem('lfc_mode','member')}catch(e){};render()">Member</button><button class="${adm ? 'on' : ''}" onclick="S.loginMode='admin';try{localStorage.setItem('lfc_mode','admin')}catch(e){};render()">Admin</button></div>
     <form onsubmit="doLogin();return false;">
       ${adm ? `<label>Admin password<input id="lgPass" type="password" autocomplete="current-password" required></label>`
-            : bor ? (isStandalone() ? `<label>Email<input id="lgEm" type="email" autocomplete="username" required></label>
-               <label>PIN<input id="lgPin" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" required></label>
-               <div class="hint">For non-members with a loan from the club. PIN = last 4 digits of your mobile number.</div>
-               <button type="button" class="btn block" onclick="openSignCode()">✍️ I have a signing code</button>` : `<div class="note n-gold" style="margin:0">📲 Borrowers need to <b>install the app</b> first.</div><button type="button" class="btn gold block" onclick="S.showWall=true;render()">Show me how to install</button>`)
             : `<label>Member ID<input id="lgId" placeholder="e.g. LF01" autocomplete="username" autocapitalize="characters" required></label>
                <label>PIN<input id="lgPin" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" required></label>`}
-      ${bor && !isStandalone() ? '' : `<label class="check"><input type="checkbox" id="lgRem" checked> Keep me logged in on this phone</label>
-      <button class="btn pri block" type="submit">Log in</button>`}
+      <label class="check"><input type="checkbox" id="lgRem" checked> Keep me logged in on this phone</label>
+      <button class="btn pri block" type="submit">Log in</button>
     </form>
     ${notSet ? `<div class="note n-warn" style="margin-top:14px;text-align:left">Setup needed: paste your Apps Script Web App URL into <b>API_URL</b> in index.html.</div>` : ''}
     <div style="margin-top:14px">${installHTML()}</div>
@@ -512,7 +506,6 @@ async function doLogin() {
   setBusy(true);
   try {
     const r = S.loginMode === 'admin' ? await api('login', { password: val('lgPass') })
-      : S.loginMode === 'borrower' ? await api('borrowerLogin', { email: val('lgEm'), pin: val('lgPin') })
       : await api('memberLogin', { memberId: val('lgId'), pin: val('lgPin') });
     S.token = r.token; S.role = r.role;
     saveSession($('lgRem') && $('lgRem').checked);
@@ -580,7 +573,7 @@ function vHome() {
     mine = `
       ${todo.map(r => `<div class="note n-gold">🎉 Your ${esc(r.Type.toLowerCase())} of <b>${peso(r.Amount)}</b> is ready. <button class="link" onclick="openReleaseSign('${r.ReleaseID}')">Sign to confirm you received it →</button></div>`).join('')}
       ${returned ? `<div class="note n-red">↩️ You have ${returned} returned item(s) to fix. <button class="link red" onclick="go('${d.deposits.some(x => x.own && x.Status === 'Rejected') ? 'deposits' : 'loans'}')">Fix now →</button></div>` : ''}
-      ${awaiting.map(l => `<div class="note n-info">✍️ Waiting for <b>${esc(l.Borrower)}</b> to sign their loan. <button class="link" onclick="openLoan('${l.LoanID}')">Share the link again →</button></div>`).join('')}
+      ${awaiting.map(l => `<div class="note n-info">✍️ Waiting for <b>${esc(l.Borrower)}</b> to sign their loan. <button class="link" onclick="openLoan('${l.LoanID}')">Show their QR code →</button></div>`).join('')}
       ${m.Status === 'Exited' ? `<div class="note n-warn">You left the club on ${fdate(m.ExitDate || '')}. Your records are still visible here.</div>` : ''}
       <div class="stats">
         ${stat('🐷', 'My savings', peso(c.balance), 'Confirmed deposits')}
@@ -840,27 +833,69 @@ function openOutsideLoan() {
   openModal('Guarantee a non-member 🤝', `<div class="stack">
     <div class="note n-warn" style="margin:0">⚠️ Non-negotiable: as guarantor, <b>you pay the full balance, including interest and late fees, if the borrower doesn't pay.</b></div>
     <label>Borrower full name<input id="olN" placeholder="As shown on their ID"></label>
-    <div class="grid2"><label>Borrower email<input id="olE" type="email" placeholder="Signing link is sent here"></label><label>Borrower mobile no.<input id="olC" inputmode="tel"></label></div>
+    <div class="grid2"><label>Borrower mobile no.<input id="olC" inputmode="tel"></label><label>Borrower email (optional)<input id="olE" type="email" placeholder="For their certificate"></label></div>
     <div class="grid2"><label>Amount<input id="lnA" type="number" min="1" step="1" oninput="lcalc()"></label><label>Term (months)<input id="lnN" type="number" min="1" max="24" value="1" oninput="lcalc()"></label></div>
     <label>Purpose<input id="olP"></label>
     <div class="calc" id="lnCalc">${loanCalcHTML(0, Number(s.DefaultRatePct), 1)}</div>
     <div><div class="small" style="font-weight:800;margin-bottom:6px">🛡 Guarantor Undertaking</div><div class="legal">${esc(s.GuarantorText)}</div></div>
     <label class="check"><input type="checkbox" id="olAg"> I agree to be the guarantor and to pay if the borrower doesn't.</label>
     ${sigHTML('gu', { allowSaved: !!m.SigFileID, label: 'Guarantor signature (you)' })}
-    <div class="hint">📧 We'll email the signing link to the borrower. You can also share it by Messenger. They sign on their phone and upload a photo of an ID that shows their signature. Then the admin approves. That's 3 signatures in total.</div>
-  </div>`, `<button class="btn" onclick="closeModal()">Cancel</button><button class="btn pri" onclick="applyOutside()">Sign & get borrower link</button>`, 'loan');
+    <div class="hint">📱 Next you'll get a <b>QR code</b>. Let the borrower scan it (or send them the image). It opens their loan page in any browser, with no app needed. They sign and upload a photo of an ID that shows their signature, then the admin approves. That's 3 signatures in total. Later, the same QR shows their balance and lets them upload payments. <b>You</b> get the due-date reminders for this loan.</div>
+  </div>`, `<button class="btn" onclick="closeModal()">Cancel</button><button class="btn pri" onclick="applyOutside()">Sign & get QR code</button>`, 'loan');
 }
 async function applyOutside() {
   try {
-    const d = await act('applyOutsideLoan', { form: { BorrowerName: val('olN'), BorrowerEmail: val('olE'), BorrowerContact: val('olC'), Amount: val('lnA'), TermMonths: val('lnN'), Purpose: val('olP'), agree: $('olAg').checked, sig: sigGet('gu'), device: device() } }, 'Signed! The link was emailed to the borrower 📧');
+    const d = await act('applyOutsideLoan', { form: { BorrowerName: val('olN'), BorrowerEmail: val('olE'), BorrowerContact: val('olC'), Amount: val('lnA'), TermMonths: val('lnN'), Purpose: val('olP'), agree: $('olAg').checked, sig: sigGet('gu'), device: device() } }, 'Signed! Now show the QR code to the borrower 📱');
     if (d) { const l = d.loans.filter(x => x.GuarantorID === d.me && x.Status === 'Awaiting Borrower').sort((a, b) => String(b.CreatedAt).localeCompare(String(a.CreatedAt)))[0]; if (l) openLoan(l.LoanID); }
   } catch (e) { toast(e.message, true); }
 }
-function signLink(token) { return location.origin + location.pathname + '?sign=' + token; }
-async function shareLink(token, name) {
-  const url = signLink(token), text = `Hi ${name}! Please open this link to sign your loan with ${D().settings.ClubName}. Have your valid ID ready (the one with your signature): `;
-  if (navigator.share) { try { await navigator.share({ title: 'Loan signing', text, url }); return; } catch (e) {} }
-  try { await navigator.clipboard.writeText(text + url); toast('Link copied! Paste it in Messenger or SMS.'); } catch (e) { prompt('Copy this link:', url); }
+function portalLink(token) { const base = (D().settings.AppUrl || (location.origin + location.pathname)).replace(/[?#].*$/, ''); return base + '?p=' + token; }
+function drawQR(elId, text) {
+  const el = $(elId); if (!el) return;
+  el.innerHTML = '';
+  if (!window.QRCode) { el.innerHTML = `<div class="small" style="word-break:break-all;max-width:240px">${esc(text)}</div>`; return; }
+  new QRCode(el, { text, width: 210, height: 210, colorDark: '#0f3d33', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M });
+}
+// A shareable QR card image: club name, borrower name, QR, instructions.
+function qrCard(l) {
+  const src = document.querySelector('#qrBox canvas'); if (!src) throw new Error('QR is still loading. Try again.');
+  const c = document.createElement('canvas'); c.width = 640; c.height = 860; const x = c.getContext('2d');
+  x.fillStyle = '#fbf7ef'; x.fillRect(0, 0, 640, 860);
+  x.fillStyle = '#0f3d33'; x.fillRect(0, 0, 640, 120); x.fillStyle = '#c9a227'; x.fillRect(0, 120, 640, 8);
+  x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = 'bold 36px Georgia, serif'; x.fillText(D().settings.ClubName, 320, 72);
+  x.fillStyle = '#1d2a25'; x.font = 'bold 30px Arial'; x.fillText(l.Borrower, 320, 190);
+  x.font = '22px Arial'; x.fillStyle = '#6f7d76'; x.fillText('Loan ' + l.LoanID + ' · ' + peso(l.Amount), 320, 226);
+  x.fillStyle = '#fff'; x.fillRect(140, 256, 360, 360); x.drawImage(src, 160, 276, 320, 320);
+  x.fillStyle = '#0f3d33'; x.font = 'bold 26px Arial'; x.fillText(l.Status === 'Awaiting Borrower' ? 'Scan to sign your loan ✍️' : 'Scan to see your loan & pay', 320, 666);
+  x.fillStyle = '#6f7d76'; x.font = '20px Arial'; x.fillText('Opens in your phone browser. No app needed.', 320, 704);
+  x.fillText('Guarantor: ' + (l.GuarantorName || ''), 320, 740); x.fillText('Keep this QR private.', 320, 776);
+  return c;
+}
+async function shareQR(id) {
+  try {
+    const l = D().loans.find(v => v.LoanID === id), c = qrCard(l);
+    const blob = await new Promise(r => c.toBlob(r, 'image/png')), file = new File([blob], 'QR-' + l.LoanID + '.png', { type: 'image/png' });
+    const text = `Hi ${l.Borrower}! Scan this QR (or open the link) to ${l.Status === 'Awaiting Borrower' ? 'sign your loan with ' + D().settings.ClubName + '. Have your valid ID ready.' : 'see your loan and upload your payments.'} ${portalLink(l.SignToken)}`;
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text }); return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
+    toast('QR image downloaded. Send it by Messenger.');
+  } catch (e) { if (e.name !== 'AbortError') toast(e.message, true); }
+}
+async function copyPortal(id) {
+  const l = D().loans.find(v => v.LoanID === id), url = portalLink(l.SignToken);
+  try { await navigator.clipboard.writeText(url); toast('Link copied!'); } catch (e) { prompt('Copy this link:', url); }
+}
+function newQR(id) {
+  if (!confirm('Make a new QR code? The old QR will stop working. The new one opens the same loan page.')) return;
+  act('newSignLink', { id }, 'New QR code ready 📱', true).then(d => d && openLoan(id));
+}
+function qrBlock(l) {
+  if (!(isAdmin() || l.GuarantorID === D().me) || l.Type !== 'Outside' || ['Rejected', 'Cancelled'].includes(l.Status)) return '';
+  if (!l.SignToken) return `<div class="note n-gold" style="text-align:center"><b>📱 Borrower QR code</b><div class="tiny" style="margin:4px 0 8px">Make a QR so ${esc(l.Borrower)} can see their balance and upload payments.</div><button class="btn sm pri" onclick="act('newSignLink',{id:'${l.LoanID}'},'QR code ready 📱',true).then(d=>d&&openLoan('${l.LoanID}'))">Create QR code</button></div>`;
+  return `<div class="note n-gold" style="text-align:center"><b>📱 Borrower QR code</b>
+    <div class="tiny" style="margin:2px 0 6px">${l.Status === 'Awaiting Borrower' ? `Let <b>${esc(l.Borrower)}</b> scan this to sign. Opens in any browser, no app needed.` : `<b>${esc(l.Borrower)}</b> can scan this anytime to see their balance and upload payments.`}</div>
+    <div id="qrBox" style="background:#fff;padding:12px;border-radius:14px;display:inline-block"></div>
+    <div class="row" style="justify-content:center;margin-top:10px"><button class="btn sm pri" onclick="shareQR('${l.LoanID}')">📤 Send QR image</button><button class="btn sm" onclick="copyPortal('${l.LoanID}')">🔗 Copy link</button><button class="btn sm" onclick="newQR('${l.LoanID}')">🔄 New QR</button></div></div>`;
 }
 function openLoan(id) {
   const l = D().loans.find(v => v.LoanID === id); if (!l) return;
@@ -868,7 +903,7 @@ function openLoan(id) {
   const loanPays = D().payments.filter(p => p.LoanID === id && (p.Status === 'Confirmed' || p.own));
   openModal(esc(l.Borrower) + ' · ' + esc(l.LoanID), `
     <div style="margin-bottom:10px">${pill(st)} ${l.Type === 'Member' ? '<span class="pill p-gold">Member loan</span>' : '<span class="pill p-blue">Outside borrower</span>'}</div>
-    ${l.Status === 'Awaiting Borrower' && l.SignToken ? `<div class="note n-gold"><b>Waiting for ${esc(l.Borrower)} to sign.</b> ${l.BorrowerEmail ? '📧 The link was emailed to ' + esc(l.BorrowerEmail) + '. ' : ''}You can also share it:<br><code style="word-break:break-all;font-size:12px">${esc(signLink(l.SignToken))}</code><div class="row" style="margin-top:8px"><button class="btn sm pri" onclick="shareLink('${l.SignToken}','${esc(l.Borrower).replace(/&#39;/g, '')}')">📤 Share / copy link</button><button class="btn sm" onclick="act('newSignLink',{id:'${l.LoanID}'},'New link created and emailed 📧',true).then(()=>openLoan('${l.LoanID}'))">New link</button></div><div class="tiny" style="margin-top:6px">Expires ${fwhen(l.TokenExpires)}</div></div>` : ''}
+    ${qrBlock(l)}
     ${l.RejectReason ? `<div class="note n-red">${esc(l.RejectReason)}</div>` : ''}
     <div class="kv">
       <div>Loan amount<b>${peso(l.Amount)}</b></div><div>Interest<b>${l.RatePct}%/mo × ${l.TermMonths} mo</b></div>
@@ -882,12 +917,12 @@ function openLoan(id) {
     ${l.Status === 'Active' && st !== 'Paid' && (isAdmin() || l.GuarantorID === D().me) ? `<div class="note n-info" style="margin-top:12px"><b>Remind the borrower</b><div class="tiny" style="margin:2px 0 8px">Automatic reminders go out ${esc(D().settings.ReminderDays || '3,1,0')} days before the due date, then every ${D().settings.LateFeeDays} days while late.</div><div class="row">
       <button class="btn sm pri" onclick="act('remindLoan',{id:'${l.LoanID}'},'Reminder sent 🔔',true).then(d=>d&&openLoan('${l.LoanID}'))">🔔 Send reminder now</button>
       <button class="btn sm" onclick="shareReminder('${l.LoanID}')">💬 Remind via Messenger</button>
-      ${l.Type !== 'Member' ? `<button class="btn sm" onclick="if(confirm('Email ${esc(l.Borrower).replace(/&#39;/g, '')} their borrower app login? Their PIN resets to the last 4 digits of their mobile number.'))act('borrowerAccess',{id:'${l.LoanID}'},'App access emailed 📧',true).then(d=>d&&openLoan('${l.LoanID}'))">🔑 Send borrower app access</button>` : ''}
     </div></div>` : ''}
     ${l.Status === 'Active' ? `<h3 style="font-size:15px;margin:16px 0 8px">Payments</h3>${loanPays.length ? `<div class="tbl"><table><tbody>${loanPays.map(p => `<tr><td>${fdate(p.PayDate)}</td><td class="n">${peso(p.Amount)}</td><td>${pill(p.Status)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No payments yet.</div>'}` : ''}`,
     `${certBtn(l.doc)}${(l.Status === 'For Approval' || l.Status === 'Awaiting Borrower') && !isAdmin() && l.CreatedBy === D().me ? `<button class="btn red" onclick="if(confirm('Cancel this application?'))act('cancelLoan',{id:'${l.LoanID}'},'Cancelled.')">Cancel application</button>` : ''}
      ${isAdmin() && l.Status === 'For Approval' ? `<button class="btn pri" onclick="reviewLoan('${l.LoanID}')">Review</button>` : ''}
      ${l.Status === 'Active' && st !== 'Paid' && (isAdmin() || l.mine) ? `<button class="btn pri" onclick="openPayment('${l.LoanID}')">💚 Pay</button>` : ''}<button class="btn" onclick="closeModal()">Close</button>`, 'loan');
+  if (l.SignToken && (isAdmin() || l.GuarantorID === D().me)) setTimeout(() => drawQR('qrBox', portalLink(l.SignToken)), 80);
 }
 function reminderMsg(l) {
   const s = D().settings, c = l.calc || {};
@@ -902,16 +937,15 @@ async function shareReminder(id) {
 }
 function openPayment(loanId, payId) {
   const l = D().loans.find(v => v.LoanID === loanId), p = payId ? D().payments.find(v => v.PaymentID === payId) : null;
-  const m = isBorrower() ? null : me(), adm = isAdmin();
+  const m = me(), adm = isAdmin();
   openModal(p ? 'Edit payment' : 'Loan payment 💚', `<div class="stack">
-    ${isBorrower() && D().settings.PaymentInfo ? `<div class="note n-gold" style="margin:0">💳 <b>How to pay:</b> ${esc(D().settings.PaymentInfo)}</div>` : ''}
     ${p && p.Status === 'Rejected' ? `<div class="note n-red" style="margin:0">↩️ Returned: ${esc(p.RejectReason)}</div>` : ''}
     <div class="calc"><div>Borrower <b>${esc(l.Borrower)}</b></div><div>Balance <b>${peso(l.calc.balance)}</b></div>${l.calc.penalty ? `<div>Late fees included <b>${peso(l.calc.penalty)}</b></div>` : ''}<div>Due <b>${fdate(l.DueDate)}</b></div></div>
     <div class="grid2"><label>Amount<input id="pyA" type="number" min="1" step="0.01" inputmode="decimal" value="${p ? p.Amount : Math.min(l.calc.balance, l.calc.perMonth || l.calc.balance)}"></label><label>Date paid<input id="pyD" type="date" max="${today()}" value="${p ? p.PayDate : today()}"></label></div>
     <label>Reference no.<input id="pyR" value="${esc(p ? p.RefNo : '')}" placeholder="Optional"></label>
     <label>Receipt / screenshot ${p && p.ReceiptFileID ? '(leave empty to keep)' : ''}<input id="pyF" type="file" accept="image/*,application/pdf"></label>
     <div class="row"><button type="button" class="btn sm" onclick="$('pyA').value=${l.calc.balance}">Pay full balance</button></div>
-    ${adm ? sigHTML('adm', { allowSaved: D().hasAdminSig, label: 'Admin signature (received)' }) + '<div class="hint">Payments you record as admin are confirmed right away.</div>' : sigHTML('py', { allowSaved: isBorrower() ? D().borrower.hasSig : !!(m && m.SigFileID), label: 'Payer signature' }) + '<div class="hint">Payments go to interest first, then the loan amount, then late fees. The admin confirms before it counts.</div>'}
+    ${adm ? sigHTML('adm', { allowSaved: D().hasAdminSig, label: 'Admin signature (received)' }) + '<div class="hint">Payments you record as admin are confirmed right away.</div>' : sigHTML('py', { allowSaved: !!(m && m.SigFileID), label: 'Payer signature' }) + '<div class="hint">Payments go to interest first, then the loan amount, then late fees. The admin confirms before it counts.</div>'}
   </div>`, `<button class="btn" onclick="closeModal()">Cancel</button><button class="btn pri" onclick="savePayment('${loanId}','${payId || ''}')">${adm ? 'Record & confirm' : p ? 'Re-submit' : 'Submit payment'}</button>`, 'payment');
 }
 async function savePayment(loanId, payId) {
@@ -1091,40 +1125,6 @@ function openReleaseSign(id) {
 }
 
 /* =================================================================
-   BORROWER (outside, non-member)
-   ================================================================= */
-function vBorrowerHome() {
-  const d = D(), s = d.settings;
-  const loans = d.loans.slice().sort((a, b) => String(b.CreatedAt).localeCompare(String(a.CreatedAt)));
-  const pays = d.payments.slice().sort((a, b) => String(b.SubmittedAt).localeCompare(String(a.SubmittedAt)));
-  const open = loans.filter(l => l.Status === 'Active' && l.calc.status !== 'Paid');
-  const card = l => { const st = loanStatus(l), c = l.calc || {}; const left = l.DueDate ? Math.round((Date.parse(l.DueDate) - Date.parse(today())) / 86400000) : null;
-    return `<div class="hero" style="${st === 'Late' ? 'background:linear-gradient(135deg,#8f2a20,#c0392b)' : ''}">
-      <div class="lbl">Loan ${esc(l.LoanID)} · ${l.Status === 'For Approval' ? 'waiting for approval' : st === 'Paid' ? 'fully paid 🎉' : st === 'Late' ? `LATE by ${c.daysLate} day(s)` : left === 0 ? 'due TODAY' : `due in ${left} day(s)`}</div>
-      <div class="big">${l.Status === 'For Approval' ? peso(l.Amount) : peso(c.balance)}</div>
-      <div class="hero-grid">
-        <div><b>${peso(l.Amount)}</b><span>Loan amount</span></div>
-        <div><b>${l.Status === 'Active' ? fdate(l.DueDate) : '—'}</b><span>Due date</span></div>
-        <div><b>${peso(c.paid || 0)}</b><span>Paid so far</span></div>
-        <div><b>${peso(c.penalty || 0)}</b><span>Late fees</span></div>
-      </div>
-      <div class="row" style="margin-top:14px">${l.Status === 'Active' && st !== 'Paid' ? `<button class="btn gold" onclick="openPayment('${l.LoanID}')">💚 Pay now</button>` : ''}<button class="btn" onclick="openLoan('${l.LoanID}')">Details</button>${certBtn(l.doc)}</div>
-    </div>`; };
-  return `<div class="page-h"><h2>Hi ${esc(d.borrower.Name.split(' ')[0])}! 👋</h2></div>
-    ${loans.length ? loans.map(card).join('') : '<div class="card empty"><span class="e">🌸</span>No active loans right now.</div>'}
-    ${open.length && s.PaymentInfo ? `<div class="card"><h3>💳 How to pay</h3><div class="rules" style="font-size:14.5px">${esc(s.PaymentInfo)}</div><div class="hint" style="margin-top:8px">After paying, tap <b>Pay now</b> and upload your receipt. The admin confirms it, then your balance updates.</div></div>` : ''}
-    <div class="card"><h3>🧾 My payments</h3>${pays.length ? `<div class="list">${pays.map(myPayItem).join('')}</div>` : '<div class="empty">No payments yet.</div>'}</div>
-    <div class="card"><h3>🔔 Reminders on your phone</h3>${pushHTML()}${installHTML()}</div>`;
-}
-function vBorrowerMe() {
-  const d = D();
-  return `<div class="page-h"><h2>Me 🙋</h2></div>
-    <div class="card"><h3>👤 My account</h3><div class="kv"><div>Name<b>${esc(d.borrower.Name)}</b></div><div>Email<b>${esc(d.borrower.Email)}</b></div></div></div>
-    <div class="card"><h3>🔔 Notifications & app</h3>${pushHTML()}${installHTML()}</div>
-    <div class="card"><h3>🔑 Change PIN</h3><div class="grid2"><label>Current PIN<input id="cpO" type="password" inputmode="numeric" maxlength="6"></label><label>New PIN<input id="cpN" type="password" inputmode="numeric" maxlength="6"></label></div><button class="btn" style="margin-top:12px" onclick="changePin()">Update PIN</button></div>`;
-}
-
-/* =================================================================
    SETTINGS (admin)
    ================================================================= */
 function vSettings() {
@@ -1194,7 +1194,7 @@ function pushHTML(compact) {
   const chatOn = localStorage.getItem('lfc_push_chat') !== '0';
   if (compact) return on ? '' : `<button class="btn gold" style="margin-right:auto" onclick="enablePush()">🔔 Turn on phone alerts</button>`;
   return `<div class="stack" style="gap:8px;margin-bottom:10px">${on ? `<div class="note n-info" style="margin:0">✅ Phone alerts are ON for this device.</div>
-    ${isBorrower() ? '' : `<label class="check"><input type="checkbox" ${chatOn ? 'checked' : ''} onchange="setChatPush(this.checked)"> Also alert me for new chat messages</label>`}
+    <label class="check"><input type="checkbox" ${chatOn ? 'checked' : ''} onchange="setChatPush(this.checked)"> Also alert me for new chat messages</label>
     <div><button class="btn sm" onclick="disablePush()">Turn off on this device</button></div>`
     : perm === 'denied' ? `<div class="note n-red" style="margin:0">Notifications are blocked. Allow them in your phone or browser settings for this app, then come back.</div>`
     : `<button class="btn gold" onclick="enablePush()">🔔 Turn on phone alerts</button><div class="hint">You'll get a pop-up every time something is confirmed, and when it's your turn to sign.</div>`}</div>`;
@@ -1240,96 +1240,111 @@ function installHTML() {
 async function doInstall() { if (!S.installEvt) return; S.installEvt.prompt(); await S.installEvt.userChoice; S.installEvt = null; render(); }
 
 /* =================================================================
-   OUTSIDE BORROWER SIGNING PAGE (?sign=TOKEN)
+   OUTSIDE BORROWER PORTAL (?p=TOKEN, opened from the QR code; no app or login)
    ================================================================= */
-function inAppBrowser() { return /FBAN|FBAV|FB_IAB|FBIOS|Messenger|Instagram|Line\/|MicroMessenger|TikTok/i.test(navigator.userAgent || ''); }
-function isAndroid() { return /android/i.test(navigator.userAgent || ''); }
-function installWall(opts) {
-  opts = opts || {};
-  const ios = isIOS(), and = isAndroid(), iab = inAppBrowser();
-  const android = `<div class="card" style="margin:0 0 12px;${ios ? 'opacity:.75' : ''}"><h3>🤖 Android</h3><ol style="margin:0;padding-left:20px;line-height:1.9">
-      <li>Open this page in <b>Chrome</b>.</li>
-      <li>${S.installEvt ? `Tap this button: <button class="btn pri sm" onclick="doInstall()">📲 Install app</button>` : 'Tap the <b>⋮</b> menu (top right) → <b>Install app</b> or <b>Add to Home screen</b> → <b>Install</b>.'}</li>
-      <li>Open <b>Fortune Club</b> from your home screen.</li>
-      ${opts.code ? '<li>It will open your loan form automatically. If not, tap <b>I have a signing code</b> and type your full name.</li>' : '<li>Log in as <b>Borrower</b> with your email and PIN.</li>'}</ol></div>`;
-  const iphone = `<div class="card" style="margin:0 0 12px;${and ? 'opacity:.75' : ''}"><h3>🍎 iPhone</h3><ol style="margin:0;padding-left:20px;line-height:1.9">
-      <li>Open this page in <b>Safari</b>.</li>
-      <li>Tap the <b>Share</b> button <span style="display:inline-block;border:1.5px solid currentColor;border-radius:4px;padding:0 5px;font-size:12px">⬆︎</span> at the bottom.</li>
-      <li>Scroll down and tap <b>Add to Home Screen</b> → <b>Add</b>.</li>
-      <li>Open <b>Fortune Club</b> from your home screen.</li>
-      ${opts.code ? '<li>Tap <b>I have a signing code</b> and type your full name (shown above).</li>' : '<li>Log in as <b>Borrower</b> with your email and PIN.</li>'}</ol></div>`;
-  return `<div class="gate">
-    <div class="card" style="text-align:center;padding:26px 20px">
-      <img class="logo" src="icon-192.png" alt="">
-      <h2 class="serif" style="color:var(--em);margin:12px 0 6px">${opts.title || 'Install the app to continue'}</h2>
-      <p class="muted" style="margin:0">${opts.sub || 'Borrowers need the Fortune Club app to sign, pay and get due-date reminders. It takes less than a minute and it\'s free.'}</p>
-    </div>
-    ${iab ? `<div class="note n-red">⚠️ You opened this inside <b>Messenger/Facebook</b>, which can't install apps. Tap the <b>⋯</b> menu (top right) and choose <b>${ios ? 'Open in Safari' : 'Open in Chrome'}</b> (or <b>Open in external browser</b>), then follow the steps below.</div>` : ''}
-    ${opts.code ? `<div class="card" style="text-align:center"><div class="small muted" style="font-weight:700">YOUR SIGNING CODE = YOUR FULL NAME</div><div style="font-size:26px;font-weight:800;color:var(--em);margin:6px 0">${esc(opts.code)}</div><div class="hint">Type it exactly like this in the app. Your app PIN will be the <b>last 4 digits of your mobile number</b>.</div></div>` : ''}
-    ${ios ? iphone + android : android + iphone}
-    <div class="note n-info">💻 On a computer? In Chrome or Edge, click the install icon in the address bar, or open the menu and choose <b>Install Fortune Club</b>.</div>
-  </div>`;
+function portalShell(inner) {
+  const p = S.portal || {};
+  return `<header class="top"><div class="brand"><img class="logo sm" src="icon-192.png" alt=""><div><div class="brand-name">${esc(p.ClubName || S.club)}</div><div class="brand-sub">Borrower page${p.BorrowerName ? ' · ' + esc(p.BorrowerName) : ''}</div></div></div><button class="icon-btn" onclick="portalPage()" title="Refresh">↻</button></header><main class="wrap"><div class="gate">${inner}</div></main>`;
 }
-function wallPage(inner) {
-  return `<header class="top"><div class="brand"><img class="logo sm" src="icon-192.png" alt=""><div><div class="brand-name">${esc((S.signInfo && S.signInfo.ClubName) || S.club)}</div><div class="brand-sub">Borrower</div></div></div></header><main class="wrap">${inner}</main>`;
-}
-async function openSignCode() {
-  openModal('Enter your signing code ✍️', `<div class="stack"><label>Your signing code (your full name)<input id="scC" placeholder="e.g. Rosa Santos" autocapitalize="words" autocomplete="name"></label><div class="hint">Type your full name exactly as it appears in the email we sent you.</div></div>`,
-    `<button class="btn" onclick="closeModal()">Cancel</button><button class="btn pri" onclick="useSignCode()">Continue</button>`);
-}
-async function useSignCode() {
-  setBusy(true);
-  try { const info = await api('signInfo', { token: val('scC') }); S.signToken = info.Token; try { localStorage.setItem('lfc_sign', info.Token); } catch (e) {} closeModal(); signPage(info); }
-  catch (e) { toast(e.message, true); } finally { setBusy(false); }
-}
-
-async function signPage(preloaded) {
+async function portalPage(info) {
   const app = $('app');
-  app.innerHTML = `<div class="center"><div><img class="logo" src="icon-192.png" alt=""><p class="muted">Loading your loan…</p></div></div>`;
-  let info = preloaded;
-  try { if (!info) info = await api('signInfo', { token: S.signToken }); }
-  catch (e) {
-    try { localStorage.removeItem('lfc_sign'); } catch (x) {}
-    app.innerHTML = `<div class="center"><div><img class="logo" src="icon-192.png" alt=""><h2 class="serif" style="margin-top:12px">Link not available</h2><p class="muted">${esc(e.message)}</p><a class="btn pri" style="text-decoration:none;margin-top:10px" href="${location.pathname}">Go to the app</a></div></div>`; return;
+  if (!info) {
+    if (!S.portal) app.innerHTML = `<div class="center"><div><img class="logo" src="icon-192.png" alt=""><p class="muted">Opening your loan…</p></div></div>`;
+    setBusy(true);
+    try { info = await api('portalInfo', { token: S.portalToken }); }
+    catch (e) { app.innerHTML = portalShell(`<div class="card" style="text-align:center;padding:30px 20px"><div style="font-size:40px">🔒</div><h2 class="serif" style="color:var(--em);margin:8px 0">This QR code can't be opened</h2><p class="muted">${esc(e.message)}</p></div>`); return; }
+    finally { setBusy(false); }
   }
-  S.signInfo = info;
-  // Installing the app is required before signing.
-  if (!isStandalone()) {
-    try { localStorage.setItem('lfc_sign', info.Token); localStorage.setItem('lfc_mode', 'borrower'); } catch (e) {}
-    app.innerHTML = wallPage(installWall({ code: info.SignCode, title: 'Hi ' + esc(info.BorrowerName) + '! Install the app to sign 📲', sub: esc(info.Guarantor) + ' is guaranteeing your loan of <b>' + peso(info.Amount) + '</b>. To sign, pay and get due-date reminders, please install the Fortune Club app first. It\'s free and takes less than a minute.' }));
-    return;
-  }
-  app.innerHTML = `<header class="top"><div class="brand"><img class="logo sm" src="icon-192.png" alt=""><div><div class="brand-name">${esc(info.ClubName)}</div><div class="brand-sub">Borrower signing</div></div></div></header>
-  <main class="wrap"><div class="gate"><div class="card mcard bg" style="--bg:url('bg-loan.jpg');max-height:none;box-shadow:var(--sh)"><div class="mbody" style="border-radius:22px">
+  S.portal = info;
+  document.title = info.ClubName + ' · ' + info.BorrowerName;
+  app.innerHTML = portalShell(info.needsSign ? portalSignHTML(info) : portalViewHTML(info));
+  if (info.needsSign) setTimeout(initPads, 60);
+}
+function portalSignHTML(info) {
+  return `<div class="card mcard bg" style="--bg:url('bg-loan.jpg');max-height:none;box-shadow:var(--sh)"><div class="mbody" style="border-radius:22px">
     <h2 class="serif" style="color:var(--em);font-size:23px">Hi ${esc(info.BorrowerName)}! ✍️</h2>
     <p class="muted" style="margin-top:4px"><b>${esc(info.Guarantor)}</b>, a member of ${esc(info.ClubName)}, is guaranteeing your loan. Please check the details, upload your ID and sign.</p>
     <div class="calc" style="margin:14px 0"><div>Loan amount <b>${peso(info.Amount)}</b></div><div>Interest <b>${info.RatePct}%/mo × ${info.TermMonths} mo</b></div><div>Interest amount <b>${peso(info.Interest)}</b></div><div>Total to pay <b>${peso(info.Total)}</b></div><div>Late fee <b>${pesoS(info.LateFee)} / ${info.LateDays} days</b></div><div>Guarantor <b>${esc(info.Guarantor)}</b></div></div>
     <div class="stack">
       <label>Full name (exactly as on your ID)<input id="obN" value="${esc(info.BorrowerName)}"></label>
-      <div class="grid2"><label>Mobile number<input id="obC" value="${esc(info.BorrowerContact || '')}" inputmode="tel"></label>
-      <label>ID type<select id="obT"><option value="">— select —</option>${['Philippine National ID (PhilSys)', "Driver's License", 'Passport', 'UMID', 'SSS ID', 'PRC ID', 'Postal ID', "Voter's ID", 'Other government ID'].map(o => `<option>${o}</option>`).join('')}</select></label></div>
-      <label>Home address<input id="obA"></label>
+      <div class="grid2"><label>Mobile number<input id="obC" value="${esc(info.BorrowerContact || '')}" inputmode="tel"></label><label>Email (optional)<input id="obE" type="email" placeholder="To get your certificate"></label></div>
+      <div class="grid2"><label>ID type<select id="obT"><option value="">— select —</option>${['Philippine National ID (PhilSys)', "Driver's License", 'Passport', 'UMID', 'SSS ID', 'PRC ID', 'Postal ID', "Voter's ID", 'Other government ID'].map(o => `<option>${o}</option>`).join('')}</select></label><label>Home address<input id="obA"></label></div>
       <label>Photo of your ID (must show your signature)<input id="obI" type="file" accept="image/*" capture="environment"></label>
       <div><div class="small" style="font-weight:800;margin-bottom:6px">📝 Borrower Agreement</div><div class="legal">${esc(info.AgreementText)}</div></div>
       <label class="check"><input type="checkbox" id="obAg"> I have read and I agree to the borrower agreement. The ID I am submitting is mine.</label>
-      ${info.BorrowerEmail && !info.hasAccount ? `<div class="note n-gold" style="margin:0">📲 After signing, log in as <b>Borrower</b> with your email (${esc(info.BorrowerEmail)}). Your PIN is the <b>last 4 digits of your mobile number</b> above.</div>` : info.hasAccount ? `<div class="note n-info" style="margin:0">📲 You already have a borrower app account (${esc(info.BorrowerEmail)}). This loan will show there too.</div>` : ''}
       ${sigHTML('ob', { label: 'Your signature', placeholder: 'Sign exactly like on your ID ✍️', hint: 'Your signature must match the one on your ID.' })}
       <button class="btn pri block" onclick="submitOutside()">Sign & submit</button>
-    </div></div></div></div></main>`;
-  setTimeout(initPads, 60);
+    </div></div></div>`;
 }
 async function submitOutside() {
   try {
     const sig = sigGet('ob');
-    if (val('obC').replace(/\D/g, '').length < 4) throw new Error('Enter your mobile number. Its last 4 digits will be your app PIN.');
-    const pin = '';
     const idImage = await fileField('obI');
     setBusy(true);
-    await api('signSubmit', { token: S.signToken, form: { Name: val('obN'), Contact: val('obC'), IDType: val('obT'), Address: val('obA'), idImage, agree: $('obAg').checked, sig, pin, device: device() } });
-    try { localStorage.removeItem('lfc_sign'); } catch (e) {}
-    $('app').innerHTML = `<div class="center"><div><div style="font-size:52px">🎉</div><h2 class="serif" style="color:var(--em)">Signed! Thank you.</h2><p class="muted">The club admin will review and approve your loan. You'll get an email when it's approved.</p>
-      <div class="card" style="text-align:left;margin-top:14px"><h3>✅ Next: log in & turn on reminders</h3><p class="small" style="margin-top:0">Log in as <b>Borrower</b> with <b>${esc(S.signInfo.BorrowerEmail || 'your email')}</b>. Your PIN is the <b>last 4 digits of your mobile number</b>. Then turn on phone alerts so you don't miss your due date.</p><a class="btn pri block" style="text-decoration:none" href="${location.pathname}">Log in now</a></div></div></div>`;
-    S.loginMode = 'borrower'; try { localStorage.setItem('lfc_mode', 'borrower'); } catch (e) {}
+    const info = await api('signSubmit', { token: S.portalToken, form: { Name: val('obN'), Contact: val('obC'), Email: val('obE'), IDType: val('obT'), Address: val('obA'), idImage, agree: $('obAg').checked, sig, device: device() } });
+    S.justSigned = true;
+    portalPage(info);
+    window.scrollTo(0, 0);
+  } catch (e) { toast(e.message, true); }
+  finally { setBusy(false); }
+}
+function portalViewHTML(p) {
+  const c = p.calc || {};
+  const st = p.Status === 'Active' ? (c.status || 'Active') : p.Status;
+  const left = p.DueDate ? Math.round((Date.parse(p.DueDate) - Date.parse(p.today)) / 86400000) : null;
+  const label = p.Status === 'For Approval' ? 'Waiting for admin approval' : st === 'Paid' ? 'Fully paid 🎉' : st === 'Late' ? `LATE by ${c.daysLate} day(s)` : left === 0 ? 'Due TODAY' : left < 0 ? 'Past due' : `Due in ${left} day(s)`;
+  const pays = p.payments || [];
+  return `${S.justSigned ? `<div class="note n-info">🎉 <b>Signed! Thank you.</b> The admin will review your loan. <b>Save this page or keep the QR code</b>. Scan it again anytime to see your balance and upload payments.</div>` : ''}
+    <div class="hero" style="${st === 'Late' ? 'background:linear-gradient(135deg,#8f2a20,#c0392b)' : ''}">
+      <div class="lbl">Loan ${esc(p.LoanID)} · ${label}</div>
+      <div class="big">${p.Status === 'Active' ? peso(c.balance) : peso(p.Total)}</div>
+      <div class="hero-grid">
+        <div><b>${peso(p.Amount)}</b><span>Loan amount</span></div>
+        <div><b>${p.DueDate ? fdate(p.DueDate) : '—'}</b><span>Due date</span></div>
+        <div><b>${peso(c.paid || 0)}</b><span>Paid so far</span></div>
+        <div><b>${peso(c.penalty || 0)}</b><span>Late fees</span></div>
+      </div>
+      <div class="row" style="margin-top:14px">${p.Status === 'Active' && st !== 'Paid' ? `<button class="btn gold" onclick="openPortalPay()">💚 Upload payment</button>` : ''}${p.cert ? `<button class="btn" onclick="portalShowFile('${p.cert}')">📜 Loan certificate</button>` : ''}</div>
+    </div>
+    ${p.Status === 'Active' && st !== 'Paid' && p.PaymentInfo ? `<div class="card"><h3>💳 How to pay</h3><div class="rules" style="font-size:14.5px">${esc(p.PaymentInfo)}</div><div class="hint" style="margin-top:8px">After paying, tap <b>Upload payment</b> and attach your receipt. The admin confirms it, then your balance updates.</div></div>` : ''}
+    <div class="card"><h3>🧾 Payments</h3>${pays.length ? `<div class="list">${pays.map(x => `<div class="item"><div><div class="t">${peso(x.Amount)} ${pill(x.Status)}</div><div class="m">Paid ${fdate(x.PayDate)}${x.RefNo ? ' · Ref ' + esc(x.RefNo) : ''}</div>${x.Status === 'Rejected' && x.mine ? `<div class="m" style="color:var(--red)">↩️ ${esc(x.RejectReason)}</div>` : ''}${x.Status === 'Pending' ? '<div class="m">Waiting for admin to confirm.</div>' : ''}</div>
+      <div class="row" style="justify-content:flex-end">${x.mine && (x.Status === 'Pending' || x.Status === 'Rejected') && p.Status === 'Active' ? `<button class="btn sm" onclick="openPortalPay('${x.PaymentID}')">✏️ Edit</button>` : ''}${x.cert ? `<button class="btn sm" onclick="portalShowFile('${x.cert}')">📜</button>` : ''}</div></div>`).join('')}</div>` : '<div class="empty">No payments yet.</div>'}</div>
+    <div class="card"><h3>ℹ️ About this page</h3><p class="small" style="margin:0">Your guarantor is <b>${esc(p.Guarantor)}</b>. They get the due-date reminders for this loan. Keep your QR code private: anyone with it can open this page. If you lose it, ask ${esc(p.Guarantor)} for a new one.</p>
+      <div class="row" style="margin-top:10px"><button class="btn sm" onclick="portalBookmark()">⭐ Save this page</button></div></div>`;
+}
+function portalBookmark() {
+  if (S.installEvt) { doInstall(); return; }
+  toast(isIOS() ? 'Tap Share, then "Add to Home Screen" or "Add Bookmark".' : 'Open your browser menu and tap "Add to Home screen" or the ☆ bookmark.');
+}
+function openPortalPay(payId) {
+  const p = S.portal, c = p.calc || {}, x = payId ? (p.payments || []).find(v => v.PaymentID === payId) : null;
+  openModal(x ? 'Edit payment' : 'Upload payment 💚', `<div class="stack">
+    ${x && x.Status === 'Rejected' ? `<div class="note n-red" style="margin:0">↩️ Returned: ${esc(x.RejectReason)}</div>` : ''}
+    ${p.PaymentInfo ? `<div class="note n-gold" style="margin:0">💳 <b>How to pay:</b> ${esc(p.PaymentInfo)}</div>` : ''}
+    <div class="calc"><div>Balance <b>${peso(c.balance)}</b></div><div>Due <b>${fdate(p.DueDate)}</b></div></div>
+    <div class="grid2"><label>Amount paid<input id="ppA" type="number" min="1" step="0.01" inputmode="decimal" value="${x ? x.Amount : Math.min(c.balance || 0, c.perMonth || c.balance || 0)}"></label><label>Date paid<input id="ppD" type="date" max="${p.today}" value="${x ? x.PayDate : p.today}"></label></div>
+    <label>Reference no.<input id="ppR" value="${esc(x ? x.RefNo : '')}" placeholder="Optional"></label>
+    <label>Receipt / screenshot ${x ? '(leave empty to keep the current one)' : ''}<input id="ppF" type="file" accept="image/*,application/pdf"></label>
+    <div class="row"><button type="button" class="btn sm" onclick="$('ppA').value=${c.balance || 0}">Pay full balance</button></div>
+    ${sigHTML('pp', { label: 'Your signature' })}
+    <div class="hint">The admin checks your receipt and confirms. You can edit it until it's confirmed.</div>
+  </div>`, `<button class="btn" onclick="closeModal()">Cancel</button><button class="btn pri" onclick="savePortalPay('${payId || ''}')">${x ? 'Re-submit' : 'Submit payment'}</button>`, 'payment');
+}
+async function savePortalPay(payId) {
+  try {
+    const sig = sigGet('pp'); const receipt = await fileField('ppF');
+    setBusy(true);
+    const info = await api('portalPay', { token: S.portalToken, form: { PaymentID: payId || '', Amount: val('ppA'), PayDate: val('ppD'), RefNo: val('ppR'), receipt, sig, device: device() } });
+    closeModal(); S.justSigned = false; portalPage(info); toast('Payment sent! Waiting for admin to confirm 💚');
+  } catch (e) { toast(e.message, true); }
+  finally { setBusy(false); }
+}
+async function portalShowFile(fileId) {
+  setBusy(true);
+  try {
+    const f = await api('portalFile', { token: S.portalToken, fileId });
+    const bin = atob(f.b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([u8], { type: f.mime })); a.download = f.name; a.target = '_blank'; document.body.appendChild(a); a.click(); a.remove();
   } catch (e) { toast(e.message, true); }
   finally { setBusy(false); }
 }
@@ -1339,8 +1354,7 @@ async function submitOutside() {
    ================================================================= */
 (async function boot() {
   if ('serviceWorker' in navigator && API_URL.indexOf('PASTE_') !== 0) { swReg().catch(() => {}); navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'open') { if (String(e.data.url).includes('tab=chat')) go('chat'); else refresh(); } }); }
-  if (!S.signToken && isStandalone()) { try { const t = localStorage.getItem('lfc_sign'); if (t) S.signToken = t; } catch (e) {} }
-  if (S.signToken) { signPage(); return; }
+  if (S.portalToken) { portalPage(); return; }
   render();
   try { const info = await api('publicInfo'); S.club = info.ClubName || S.club; S.vapidKey = info.vapidKey; document.title = S.club; if (!S.token) render(); } catch (e) {}
   if (S.token) await refresh();
