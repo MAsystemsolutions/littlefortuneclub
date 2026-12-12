@@ -203,6 +203,21 @@ td.n,th.n{text-align:right;white-space:nowrap}
   .stat{padding:13px}
   .stat .ic{font-size:16px;right:10px;top:10px}
   .chat{height:calc(100vh - 200px)}
+  /* Tables become stacked cards on phones (no sideways scrolling) */
+  .tbl{border:0;overflow:visible;border-radius:0}
+  .tbl table,.tbl tbody,.tbl tfoot,.tbl tr,.tbl td{display:block;width:100%}
+  .tbl table{background:transparent}
+  .tbl thead{display:none}
+  .tbl tr{background:#fff;border:1px solid var(--line);border-radius:14px;margin-bottom:10px;padding:4px 14px;box-shadow:0 1px 2px rgba(15,61,51,.04)}
+  .tbl tfoot tr{background:#faf7f0}
+  .tbl td,.tbl tfoot td{display:flex;justify-content:space-between;align-items:center;gap:14px;border-bottom:1px dashed var(--line);padding:9px 0;text-align:right;white-space:normal;background:transparent}
+  .tbl td:last-child{border-bottom:0}
+  .tbl td::before{content:attr(data-label);font-size:11.5px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.03em;text-align:left;flex-shrink:0;max-width:45%}
+  .tbl td[data-label=""]::before{display:none}
+  .tbl td[data-label=""]{justify-content:flex-end;flex-wrap:wrap}
+  .tbl td:first-child{font-size:15.5px}
+  .tbl td > div{text-align:right}
+  .tbl td .empty{width:100%}
   .stat .v{font-size:19px}
 }
 @media print{header.top,nav,.btn,#toast{display:none!important}body{background:#fff}.card{box-shadow:none;border:1px solid #ddd}}
@@ -379,6 +394,16 @@ function sigGet(key) {
 }
 function initPads() { Object.keys(pads).forEach(k => delete pads[k]); document.querySelectorAll('.sigwrap canvas').forEach(c => { const k = c.id.slice(2); if (!$('sd_' + k).classList.contains('hidden')) sigInit(k); }); }
 
+/* ---------------- phone-friendly tables ---------------- */
+function labelTables() {
+  document.querySelectorAll('.tbl table').forEach(t => {
+    const hs = [...t.querySelectorAll('thead th')].map(h => h.textContent.replace(/\s+/g, ' ').trim());
+    t.querySelectorAll('tbody tr, tfoot tr').forEach(tr => [...tr.children].forEach((td, i) => { if (!td.hasAttribute('data-label')) td.setAttribute('data-label', td.colSpan > 1 ? '' : (hs[i] || '')); }));
+  });
+}
+let labelTimer = null;
+new MutationObserver(() => { clearTimeout(labelTimer); labelTimer = setTimeout(labelTables, 0); }).observe(document.body, { childList: true, subtree: true });
+
 /* ---------------- modal ---------------- */
 function openModal(title, body, foot, bg) {
   const m = $('mcard');
@@ -416,10 +441,10 @@ function render() {
 function navItems() {
   if (isAdmin()) {
     const pend = pendingCount();
-    return [['home', '🏠', 'Home'], ['approvals', '✅', 'Approvals', pend], ['deposits', '🐷', 'Deposits'], ['loans', '💸', 'Loans'], ['members', '👯', 'Members'], ['dividends', '🍀', 'Dividends'], ['money', '🧾', 'Payouts & Expenses'], ['chat', '💬', 'Chat'], ['rules', '📜', 'Rules'], ['settings', '⚙️', 'Settings']];
+    return [['home', '🏠', 'Home'], ['approvals', '✅', 'Approvals', pend], ['deposits', '🐷', 'Deposits'], ['loans', '💸', 'Loans'], ['members', '👯', 'Members'], ['dividends', '🍀', 'Dividends'], ['money', '🧾', 'Payouts & Expenses'], ['chat', '💬', 'Chat', S.tab === 'chat' ? 0 : unreadChat()], ['rules', '📜', 'Rules'], ['settings', '⚙️', 'Settings']];
   }
   const m = me(); const todo = m ? D().releases.filter(r => r.MemberID === m.MemberID && r.Status === 'Awaiting Member').length : 0;
-  return [['home', '🏠', 'Home'], ['deposits', '🐷', 'Deposits'], ['loans', '💸', 'Loans'], ['members', '👯', 'Club'], ['dividends', '🍀', 'Dividends'], ['chat', '💬', 'Chat'], ['rules', '📜', 'Rules'], ['me', '🙋', 'Me', todo]];
+  return [['home', '🏠', 'Home'], ['deposits', '🐷', 'Deposits'], ['loans', '💸', 'Loans'], ['members', '👯', 'Club'], ['dividends', '🍀', 'Dividends'], ['chat', '💬', 'Chat', S.tab === 'chat' ? 0 : unreadChat()], ['rules', '📜', 'Rules'], ['me', '🙋', 'Me', todo]];
 }
 function pendingCount() {
   const d = D();
@@ -502,7 +527,7 @@ function membershipGate(m) {
       ${m.RejectReason ? `<div class="note n-red">↩️ The admin returned your form: <b>${esc(m.RejectReason)}</b></div>` : ''}
       <div class="stack">
         <label>Full name (as on your ID)<input id="mfName" value="${esc(m.Name)}"></label>
-        <div class="grid2"><label>Mobile number<input id="mfPhone" value="${esc(m.Phone || '')}" inputmode="tel"></label><label>Email (optional)<input id="mfEmail" value="${esc(m.Email || '')}" type="email"></label></div>
+        <div class="grid2"><label>Mobile number<input id="mfPhone" value="${esc(m.Phone || '')}" inputmode="tel"></label><label>Email<input id="mfEmail" value="${esc(m.Email || '')}" type="email" required></label></div>
         <div class="grid2"><label>Birthday<input id="mfBday" type="date"></label><label>Valid ID photo (optional)<input id="mfId" type="file" accept="image/*"></label></div>
         <label>Home address<input id="mfAddr" value="${esc(m.Address || '')}"></label>
         <div><div class="small" style="font-weight:800;margin-bottom:6px">📜 Club Rules</div><div class="legal">${esc(s.RulesText)}</div></div>
@@ -803,19 +828,20 @@ function openOutsideLoan() {
   const d = D(), s = d.settings, m = me();
   openModal('Guarantee a non-member 🤝', `<div class="stack">
     <div class="note n-warn" style="margin:0">⚠️ Non-negotiable: as guarantor, <b>you pay the full balance, including interest and late fees, if the borrower doesn't pay.</b></div>
-    <div class="grid2"><label>Borrower full name<input id="olN" placeholder="As shown on their ID"></label><label>Borrower mobile no.<input id="olC" inputmode="tel"></label></div>
+    <label>Borrower full name<input id="olN" placeholder="As shown on their ID"></label>
+    <div class="grid2"><label>Borrower email<input id="olE" type="email" placeholder="Signing link is sent here"></label><label>Borrower mobile no.<input id="olC" inputmode="tel"></label></div>
     <div class="grid2"><label>Amount<input id="lnA" type="number" min="1" step="1" oninput="lcalc()"></label><label>Term (months)<input id="lnN" type="number" min="1" max="24" value="1" oninput="lcalc()"></label></div>
     <label>Purpose<input id="olP"></label>
     <div class="calc" id="lnCalc">${loanCalcHTML(0, Number(s.DefaultRatePct), 1)}</div>
     <div><div class="small" style="font-weight:800;margin-bottom:6px">🛡 Guarantor Undertaking</div><div class="legal">${esc(s.GuarantorText)}</div></div>
     <label class="check"><input type="checkbox" id="olAg"> I agree to be the guarantor and to pay if the borrower doesn't.</label>
     ${sigHTML('gu', { allowSaved: !!m.SigFileID, label: 'Guarantor signature (you)' })}
-    <div class="hint">Next, you'll get a link to send to the borrower. They sign on their phone and upload a photo of an ID that shows their signature. Then the admin approves. That's 3 signatures in total.</div>
+    <div class="hint">📧 We'll email the signing link to the borrower. You can also share it by Messenger. They sign on their phone and upload a photo of an ID that shows their signature. Then the admin approves. That's 3 signatures in total.</div>
   </div>`, `<button class="btn" onclick="closeModal()">Cancel</button><button class="btn pri" onclick="applyOutside()">Sign & get borrower link</button>`, 'loan');
 }
 async function applyOutside() {
   try {
-    const d = await act('applyOutsideLoan', { form: { BorrowerName: val('olN'), BorrowerContact: val('olC'), Amount: val('lnA'), TermMonths: val('lnN'), Purpose: val('olP'), agree: $('olAg').checked, sig: sigGet('gu'), device: device() } }, 'Signed! Now send the link to the borrower.');
+    const d = await act('applyOutsideLoan', { form: { BorrowerName: val('olN'), BorrowerEmail: val('olE'), BorrowerContact: val('olC'), Amount: val('lnA'), TermMonths: val('lnN'), Purpose: val('olP'), agree: $('olAg').checked, sig: sigGet('gu'), device: device() } }, 'Signed! The link was emailed to the borrower 📧');
     if (d) { const l = d.loans.filter(x => x.GuarantorID === d.me && x.Status === 'Awaiting Borrower').sort((a, b) => String(b.CreatedAt).localeCompare(String(a.CreatedAt)))[0]; if (l) openLoan(l.LoanID); }
   } catch (e) { toast(e.message, true); }
 }
@@ -831,12 +857,12 @@ function openLoan(id) {
   const loanPays = D().payments.filter(p => p.LoanID === id && (p.Status === 'Confirmed' || p.own));
   openModal(esc(l.Borrower) + ' · ' + esc(l.LoanID), `
     <div style="margin-bottom:10px">${pill(st)} ${l.Type === 'Member' ? '<span class="pill p-gold">Member loan</span>' : '<span class="pill p-blue">Outside borrower</span>'}</div>
-    ${l.Status === 'Awaiting Borrower' && l.SignToken ? `<div class="note n-gold"><b>Send this link to ${esc(l.Borrower)}</b> so they can sign and upload their ID:<br><code style="word-break:break-all;font-size:12px">${esc(signLink(l.SignToken))}</code><div class="row" style="margin-top:8px"><button class="btn sm pri" onclick="shareLink('${l.SignToken}','${esc(l.Borrower).replace(/&#39;/g, '')}')">📤 Share / copy link</button><button class="btn sm" onclick="act('newSignLink',{id:'${l.LoanID}'},'New link created',true).then(()=>openLoan('${l.LoanID}'))">New link</button></div><div class="tiny" style="margin-top:6px">Expires ${fwhen(l.TokenExpires)}</div></div>` : ''}
+    ${l.Status === 'Awaiting Borrower' && l.SignToken ? `<div class="note n-gold"><b>Waiting for ${esc(l.Borrower)} to sign.</b> ${l.BorrowerEmail ? '📧 The link was emailed to ' + esc(l.BorrowerEmail) + '. ' : ''}You can also share it:<br><code style="word-break:break-all;font-size:12px">${esc(signLink(l.SignToken))}</code><div class="row" style="margin-top:8px"><button class="btn sm pri" onclick="shareLink('${l.SignToken}','${esc(l.Borrower).replace(/&#39;/g, '')}')">📤 Share / copy link</button><button class="btn sm" onclick="act('newSignLink',{id:'${l.LoanID}'},'New link created and emailed 📧',true).then(()=>openLoan('${l.LoanID}'))">New link</button></div><div class="tiny" style="margin-top:6px">Expires ${fwhen(l.TokenExpires)}</div></div>` : ''}
     ${l.RejectReason ? `<div class="note n-red">${esc(l.RejectReason)}</div>` : ''}
     <div class="kv">
       <div>Loan amount<b>${peso(l.Amount)}</b></div><div>Interest<b>${l.RatePct}%/mo × ${l.TermMonths} mo</b></div>
       ${l.Status === 'Active' ? `<div>Total to pay<b>${peso(c.base)}</b></div><div>Paid so far<b>${peso(c.paid)}</b></div><div>Late fees<b>${peso(c.penalty)}</b></div><div>Balance<b>${peso(c.balance)}</b></div><div>Released<b>${fdate(l.ReleaseDate)}</b></div><div>Due date<b>${fdate(l.DueDate)}</b></div>` : ''}
-      ${l.GuarantorName ? `<div>Guarantor<b>${esc(l.GuarantorName)}</b></div>` : ''}${l.BorrowerContact ? `<div>Contact<b>${esc(l.BorrowerContact)}</b></div>` : ''}
+      ${l.GuarantorName ? `<div>Guarantor<b>${esc(l.GuarantorName)}</b></div>` : ''}${l.BorrowerContact ? `<div>Contact<b>${esc(l.BorrowerContact)}</b></div>` : ''}${l.BorrowerEmail ? `<div>Email<b>${esc(l.BorrowerEmail)}</b></div>` : ''}
       <div style="grid-column:1/-1">Purpose<b>${esc(l.Purpose || '—')}</b></div>
     </div>
     ${st === 'Late' ? `<div class="note n-red">⚠️ ${c.daysLate} days late. Late fee so far: ${peso(c.penalty)}.</div>` : ''}
@@ -875,25 +901,26 @@ function vMembers() {
   const list = d.members.filter(m => adm || m.Status === 'Active' || m.Status === 'Exited');
   const active = d.members.filter(m => !['Exited', 'Removed'].includes(m.Status)).length;
   return `<div class="page-h"><h2>${adm ? 'Members' : 'Club board'}</h2>${adm ? `<button class="btn gold" onclick="openNewMember()" ${active >= d.settings.MaxMembers ? 'disabled' : ''}>🎀 Add member</button>` : ''}</div>
-    ${adm ? `<div class="note n-info">${active} of ${d.settings.MaxMembers} slots used. New members log in with their Member ID and PIN, then fill in the membership form and sign it.</div>` : '<div class="note n-info">Full transparency: everyone\'s confirmed savings and dividend share.</div>'}
+    ${adm ? `<div class="note n-info">${active} of ${d.settings.MaxMembers} slots used. New members get an email invite with their Member ID and PIN. They log in, fill in the membership form and sign it.</div>` : '<div class="note n-info">Full transparency: everyone\'s confirmed savings and dividend share.</div>'}
     <div class="card"><div class="tbl"><table><thead><tr><th>Member</th><th class="n">Savings</th><th class="n">Dividend so far</th><th class="n">Projected</th><th class="n">Share</th><th>Status</th>${adm ? '<th></th>' : ''}</tr></thead><tbody>
-    ${list.map(m => { const c = m.calc || {}; return `<tr><td><b>${esc(m.Name)}</b><div class="tiny muted">${esc(m.MemberID)}${m.JoinDate ? ' · joined ' + fdate(m.JoinDate) : ''}</div></td><td class="n">${peso(c.balance)}</td><td class="n">${peso(c.dividend)}</td><td class="n">${peso(c.projected)}</td><td class="n">${pct(c.sharePct)}</td><td>${pill(m.Status)}</td>${adm ? `<td class="right nowrap"><button class="btn sm" onclick="openEditMember('${m.MemberID}')">Edit</button> ${certBtn(m.membershipDoc)}</td>` : ''}</tr>`; }).join('') || '<tr><td colspan="7" class="empty">No members yet.</td></tr>'}
+    ${list.map(m => { const c = m.calc || {}; return `<tr><td><b>${esc(m.Name)}</b><div class="tiny muted">${esc(m.MemberID)}${m.JoinDate ? ' · joined ' + fdate(m.JoinDate) : ''}${adm && m.Email ? ' · ' + esc(m.Email) : ''}</div></td><td class="n">${peso(c.balance)}</td><td class="n">${peso(c.dividend)}</td><td class="n">${peso(c.projected)}</td><td class="n">${pct(c.sharePct)}</td><td>${pill(m.Status)}</td>${adm ? `<td class="right nowrap"><button class="btn sm" onclick="openEditMember('${m.MemberID}')">Edit</button> ${certBtn(m.membershipDoc)}</td>` : ''}</tr>`; }).join('') || '<tr><td colspan="7" class="empty">No members yet.</td></tr>'}
     </tbody></table></div></div>`;
 }
 function openNewMember() {
   openModal('Add member 🎀', `<div class="stack">
     <label>Name<input id="nmN"></label>
-    <div class="grid2"><label>Mobile<input id="nmP" inputmode="tel"></label><label>Email (optional)<input id="nmE" type="email"></label></div>
+    <div class="grid2"><label>Email<input id="nmE" type="email" required placeholder="Invite is sent here"></label><label>Mobile<input id="nmP" inputmode="tel"></label></div>
     <label>Starting PIN (4–6 digits)<input id="nmPin" inputmode="numeric" maxlength="6" placeholder="They can change it later"></label>
-    <div class="hint">After saving, send them their Member ID (shown in the list) and PIN, plus the app link.</div>
-  </div>`, `<button class="btn" onclick="closeModal()">Cancel</button><button class="btn pri" onclick="act('createMember',{member:{Name:val('nmN'),Phone:val('nmP'),Email:val('nmE'),Pin:val('nmPin')}},'Member added 🎀')">Add member</button>`, 'payout');
+    <div class="hint">📧 We'll email them an invite with their Member ID, PIN and the app link. Their certificates and signing requests go to this email too.</div>
+  </div>`, `<button class="btn" onclick="closeModal()">Cancel</button><button class="btn pri" onclick="act('createMember',{member:{Name:val('nmN'),Phone:val('nmP'),Email:val('nmE'),Pin:val('nmPin')}},'Member added. Invite emailed 📧')">Add & send invite</button>`, 'payout');
 }
 function openEditMember(id) {
   const m = D().members.find(v => v.MemberID === id);
   openModal('Edit ' + esc(m.Name), `<div class="stack">
     <div class="row">${pill(m.Status)} <span class="muted small">${esc(m.MemberID)}</span></div>
     <label>Name<input id="emN" value="${esc(m.Name)}"></label>
-    <div class="grid2"><label>Mobile<input id="emP" value="${esc(m.Phone || '')}"></label><label>Email<input id="emE" value="${esc(m.Email || '')}"></label></div>
+    <div class="grid2"><label>Email<input id="emE" type="email" value="${esc(m.Email || '')}"></label><label>Mobile<input id="emP" value="${esc(m.Phone || '')}"></label></div>
+    <div><button class="btn sm" onclick="if(confirm('Send a new invite? This creates a NEW PIN and emails it to them.'))act('resendInvite',{id:'${id}'},'Invite re-sent with a new PIN 📧',true)">📧 Resend invite (new PIN)</button></div>
     <label>Reset PIN (leave empty to keep)<input id="emPin" inputmode="numeric" maxlength="6"></label>
     <label>Notes<textarea id="emNo">${esc(m.Notes || '')}</textarea></label>
     <div class="row">${fileBtn(m.SigFileID, '✍️ Signature', 'ematt')} ${fileBtn(m.IDFileID, '🪪 ID', 'ematt')} ${certBtn(m.membershipDoc)}</div><div class="attach" id="ematt"></div>
@@ -955,6 +982,7 @@ function chatMsgs(meId) {
 }
 function afterChat() {
   const box = $('msgs'); if (box) box.scrollTop = box.scrollHeight;
+  if (unreadChat()) markSeen();
   if (!S.chatTimer) { pollChat(true); S.chatTimer = setInterval(() => { if (S.tab === 'chat' && !document.hidden) pollChat(); else { clearInterval(S.chatTimer); S.chatTimer = null; } }, 7000); }
 }
 async function pollChat(full) {
@@ -1044,16 +1072,19 @@ function vSettings() {
     <div class="two">
       <div class="card"><h3>🏦 Club settings</h3><div class="stack">
         <div class="grid2"><label>Club name<input id="stName" value="${esc(s.ClubName)}"></label><label>Admin name (on certificates)<input id="stAdm" value="${esc(s.AdminName)}"></label></div>
+        <div class="grid2"><label>Admin email (gets alerts & replies)<input id="stAE" type="email" value="${esc(s.AdminEmail || '')}" placeholder="Leave empty to use your Google account"></label><label>App link (for emails)<input id="stAU" value="${esc(s.AppUrl || '')}"></label></div>
         <div class="grid2"><label>Club year starts<input id="stYS" type="date" value="${s.YearStart}"></label><label>Club year ends<input id="stYE" type="date" value="${s.YearEnd}"></label></div>
         <div class="grid2"><label>Minimum deposit (₱)<input id="stMin" type="number" value="${s.MinDeposit}"></label><label>Reserved budget (₱)<input id="stRes" type="number" value="${s.ReserveFund}"></label></div>
         <div class="grid2"><label>Max members<input id="stMax" type="number" value="${s.MaxMembers}"></label><label>Loan interest (% / month)<input id="stRate" type="number" step="0.01" value="${s.DefaultRatePct}"></label></div>
         <div class="grid2"><label>Late fee (₱)<input id="stLF" type="number" step="0.01" value="${s.LateFeeAmount}"></label><label>Charged every (days)<input id="stLD" type="number" value="${s.LateFeeDays}"></label></div>
-        <button class="btn pri" onclick="act('saveSettings',{settings:{ClubName:val('stName'),AdminName:val('stAdm'),YearStart:val('stYS'),YearEnd:val('stYE'),MinDeposit:val('stMin'),ReserveFund:val('stRes'),MaxMembers:val('stMax'),DefaultRatePct:val('stRate'),LateFeeAmount:val('stLF'),LateFeeDays:val('stLD')}},'Settings saved ✨')">Save settings</button>
+        <button class="btn pri" onclick="act('saveSettings',{settings:{ClubName:val('stName'),AdminName:val('stAdm'),AdminEmail:val('stAE'),AppUrl:val('stAU'),YearStart:val('stYS'),YearEnd:val('stYE'),MinDeposit:val('stMin'),ReserveFund:val('stRes'),MaxMembers:val('stMax'),DefaultRatePct:val('stRate'),LateFeeAmount:val('stLF'),LateFeeDays:val('stLD')}},'Settings saved ✨')">Save settings</button>
       </div></div>
       <div>
         <div class="card"><h3>✍️ My admin signature</h3><p class="small muted" style="margin-top:0">Save once, then countersign with one tap. Each use is time-stamped on the certificate.</p>
           ${D().hasAdminSig ? '<div class="note n-info">✅ Signature on file. Draw below to replace it.</div>' : ''}${sigHTML('admsave', { label: 'Draw your signature' })}<button class="btn pri" style="margin-top:10px" onclick="try{act('saveAdminSignature',{sig:sigGet('admsave')},'Signature saved ✍️')}catch(e){toast(e.message,true)}">Save signature</button></div>
         <div class="card"><h3>🔔 Notifications</h3>${pushHTML()}<button class="btn sm" style="margin-top:8px" onclick="api('testPush').then(()=>toast('Test sent! Check your phone.')).catch(e=>toast(e.message,true))">Send test notification</button>${installHTML()}</div>
+        <div class="card"><h3>📧 Email</h3><p class="small muted" style="margin-top:0">Sent right away: invites, signing requests, certificates (PDF), returned items, and new submissions (to you). Club updates and chat go out in one summary at 8 PM daily, to stay within Gmail's limit of about 100 recipients per day.</p>
+          <button class="btn sm" onclick="api('testEmail').then(r=>toast('Test email sent to '+r.to+' · '+r.left+' left today')).catch(e=>toast(e.message,true))">Send test email</button></div>
         <div class="card"><h3>🔑 Admin password</h3><div class="grid2"><label>Current<input id="pwO" type="password"></label><label>New (6+ chars)<input id="pwN" type="password"></label></div><button class="btn" style="margin-top:12px" onclick="api('changePassword',{oldPassword:val('pwO'),newPassword:val('pwN')}).then(()=>{toast('Password updated');$('pwO').value=$('pwN').value=''}).catch(e=>toast(e.message,true))">Update password</button></div>
       </div>
     </div>
@@ -1065,17 +1096,28 @@ function vSettings() {
 /* =================================================================
    NOTIFICATIONS: in-app bell + phone push
    ================================================================= */
-function lastSeen() { try { return localStorage.getItem('lfc_seen_' + (S.role === 'admin' ? 'A' : D() && D().me)) || ''; } catch (e) { return ''; } }
-function unreadCount() { const ls = lastSeen(); return S.notices.filter(n => n.at > ls).length; }
+function unreadCount() { return (S.unread && S.unread.updates) || 0; }
+function unreadChat() { return (S.unread && S.unread.chat) || 0; }
+function setBadge() {
+  const n = (S.unread && S.unread.total) || 0;
+  try { if (navigator.setAppBadge) { if (n > 0) navigator.setAppBadge(n); else navigator.clearAppBadge(); } } catch (e) {}
+  document.title = (n ? '(' + n + ') ' : '') + ((S.data && S.data.settings.ClubName) || S.club);
+}
+function applyNotices(r) {
+  const before = JSON.stringify(S.unread || {});
+  S.notices = r.items || []; S.seen = r.seen || ''; S.unread = r.unread || { updates: 0, chat: 0, total: 0 };
+  setBadge();
+  if (JSON.stringify(S.unread) !== before && $('modal').classList.contains('hidden') && S.tab !== 'chat') render();
+}
 async function loadNotices() {
   if (!S.token) return;
-  try { const n = await api('notices'); const before = unreadCount(); S.notices = n; if (unreadCount() !== before && $('modal').classList.contains('hidden')) render(); } catch (e) {}
+  try { applyNotices(await api('notices')); } catch (e) {}
 }
+async function markSeen() { try { applyNotices(await api('markSeen')); } catch (e) {} }
 function openNotices() {
-  const ls = lastSeen();
+  const ls = S.seen || '';
   openModal('Notifications 🔔', S.notices.length ? `<ul class="feed">${S.notices.map(n => `<li style="${n.at > ls ? 'background:#fffbea;margin:0 -8px;padding:10px 8px;border-radius:10px' : ''}"><div><b>${esc(n.title)}</b><div class="small">${esc(n.body)}</div></div><span class="when">${fwhen(n.at)}</span></li>`).join('')}</ul>` : '<div class="empty"><span class="e">🔕</span>No notifications yet.</div>', `${pushHTML(true)}<button class="btn" onclick="closeModal()">Close</button>`);
-  try { if (S.notices[0]) localStorage.setItem('lfc_seen_' + (S.role === 'admin' ? 'A' : D().me), S.notices[0].at); } catch (e) {}
-  setTimeout(render, 50);
+  markSeen().then(render);
 }
 
 function pushSupported() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
@@ -1182,6 +1224,7 @@ async function submitOutside() {
   try { const info = await api('publicInfo'); S.club = info.ClubName || S.club; S.vapidKey = info.vapidKey; document.title = S.club; if (!S.token) render(); } catch (e) {}
   if (S.token) await refresh();
   setInterval(() => { if (S.token && !document.hidden && S.tab !== 'chat') refresh(true); }, 90000);
+  setInterval(() => { if (S.token && !document.hidden) loadNotices(); }, 30000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S.token) refresh(true); });
   window.addEventListener('resize', () => { /* keep signature pads sized */ });
 })();
