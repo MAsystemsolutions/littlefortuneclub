@@ -1,6 +1,6 @@
 /* Little Fortune Club — service worker (install + phone notifications) */
 const API = new URL(self.location).searchParams.get('api') || '';
-const CACHE = 'lfc-v1';
+const CACHE = 'lfc-v2';
 const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './bg-deposit.jpg', './bg-loan.jpg', './bg-payment.jpg', './bg-payout.jpg'];
 
 self.addEventListener('install', e => {
@@ -36,6 +36,8 @@ self.addEventListener('push', e => {
         if (j && j.ok && j.data) n = j.data;
       }
     } catch (err) {}
+    // App icon badge (1, 2, 3…) on phones that support it
+    try { if (self.navigator.setAppBadge) { if (n.badge > 0) await self.navigator.setAppBadge(n.badge); else if (n.badge === 0) await self.navigator.clearAppBadge(); } } catch (err) {}
     await self.registration.showNotification(n.title, {
       body: n.body,
       icon: 'icon-192.png',
