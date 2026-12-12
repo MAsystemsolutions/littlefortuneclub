@@ -97,6 +97,7 @@ main.wrap{max-width:1120px;margin:0 auto;padding:20px 16px 90px}
 .hero-grid div{background:rgba(255,255,255,.1);border-radius:14px;padding:10px 12px}
 .hero-grid b{display:block;font-size:16px}
 .hero-grid span{font-size:11.5px;opacity:.8}
+.hero .btn:not(.gold){color:var(--ink)}
 .stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;margin-bottom:16px}
 .stat{background:#fff;border-radius:var(--r);box-shadow:var(--sh);padding:15px 16px;position:relative}
 .stat .l{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
@@ -247,6 +248,7 @@ try {
   const sv = JSON.parse(sessionStorage.getItem('lfc_s') || localStorage.getItem('lfc_s') || 'null');
   if (sv && sv.token) { S.token = sv.token; S.role = sv.role; }
   const t = new URLSearchParams(location.search).get('tab'); if (t) S.tab = t;
+  const lm = localStorage.getItem('lfc_mode'); if (lm) S.loginMode = lm;
 } catch (e) {}
 
 /* ---------------- helpers ---------------- */
@@ -254,6 +256,7 @@ const $ = id => document.getElementById(id);
 const val = id => { const el = $(id); return el ? String(el.value).trim() : ''; };
 const D = () => S.data;
 const isAdmin = () => S.role === 'admin';
+const isBorrower = () => S.role === 'borrower';
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function peso(n) { return '₱' + Number(n || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 function pesoS(n) { n = Number(n || 0); return '₱' + n.toLocaleString('en-PH', { maximumFractionDigits: n % 1 ? 2 : 0 }); }
@@ -423,15 +426,16 @@ $('modal').addEventListener('click', e => { if (e.target.id === 'modal') closeMo
 function render() {
   const app = $('app');
   if (S.signToken) { return; } // sign page renders itself
-  if (!S.token) { app.innerHTML = loginView(); return; }
+  if (!S.token) { app.innerHTML = S.showWall && !isStandalone() ? wallPage(installWall()) + `<div class="wrap" style="padding-top:0;text-align:center"><button class="link" onclick="S.showWall=false;render()">← Back to login</button></div>` : loginView(); return; }
+  if (isBorrower() && !isStandalone()) { app.innerHTML = wallPage(installWall({ title: 'Please use the app 📲', sub: 'Borrower accounts work inside the installed Fortune Club app, so you get your due-date reminders. Install it, then log in again.' })) + `<div class="wrap" style="padding-top:0;text-align:center"><button class="link" onclick="clearSession();render()">Log out</button></div>`; return; }
   if (!S.data) { app.innerHTML = `<div class="center"><div><img class="logo" src="icon-192.png" alt=""><p class="muted">Loading your club…</p></div></div>`; return; }
-  if (!isAdmin()) {
+  if (!isAdmin() && !isBorrower()) {
     const m = me();
     if (m && m.Status === 'Form Needed') { app.innerHTML = shell(membershipGate(m), true); setTimeout(initPads, 60); return; }
     if (m && m.Status === 'For Approval') { app.innerHTML = shell(waitingGate(), true); return; }
     if (m && m.Status === 'Removed') { app.innerHTML = shell(`<div class="center"><div><h2 class="serif">Your access was removed.</h2><p class="muted">Please contact the admin.</p></div></div>`, true); return; }
   }
-  const views = { home: vHome, approvals: vApprovals, deposits: vDeposits, loans: vLoans, members: vMembers, dividends: vDividends, money: vMoney, chat: vChat, rules: vRules, me: vMe, settings: vSettings };
+  const views = isBorrower() ? { home: vBorrowerHome, bme: vBorrowerMe } : { home: vHome, approvals: vApprovals, deposits: vDeposits, loans: vLoans, members: vMembers, dividends: vDividends, money: vMoney, chat: vChat, rules: vRules, me: vMe, settings: vSettings };
   const nav = navItems();
   if (!nav.some(n => n[0] === S.tab)) S.tab = 'home';
   app.innerHTML = shell((views[S.tab] || vHome)());
@@ -439,6 +443,7 @@ function render() {
 }
 
 function navItems() {
+  if (isBorrower()) return [['home', '💸', 'Loans'], ['bme', '🙋', 'Me']];
   if (isAdmin()) {
     const pend = pendingCount();
     return [['home', '🏠', 'Home'], ['approvals', '✅', 'Approvals', pend], ['deposits', '🐷', 'Deposits'], ['loans', '💸', 'Loans'], ['members', '👯', 'Members'], ['dividends', '🍀', 'Dividends'], ['money', '🧾', 'Payouts & Expenses'], ['chat', '💬', 'Chat', S.tab === 'chat' ? 0 : unreadChat()], ['rules', '📜', 'Rules'], ['settings', '⚙️', 'Settings']];
@@ -457,9 +462,9 @@ function shell(content, gate) {
   const d = D();
   const nav = gate ? [] : navItems();
   const unread = unreadCount();
-  const base = mobileBase(), mobile = [...nav.filter(n => base.includes(n[0])), ['more', '☰', 'More', nav.filter(n => !base.includes(n[0])).reduce((a, n) => a + (n[3] || 0), 0)]];
+  const base = mobileBase(), extra = nav.filter(n => !base.includes(n[0])), mobile = [...nav.filter(n => base.includes(n[0])), ...(extra.length ? [['more', '☰', 'More', extra.reduce((a, n) => a + (n[3] || 0), 0)]] : [])];
   return `<header class="top">
-      <div class="brand"><img class="logo sm" src="icon-192.png" alt=""><div style="min-width:0"><div class="brand-name">${esc(d.settings.ClubName)}</div><div class="brand-sub">${isAdmin() ? 'Admin' : esc((me() || {}).Name || '')} · ${fdate(d.settings.YearStart)} – ${fdate(d.settings.YearEnd)}</div></div></div>
+      <div class="brand"><img class="logo sm" src="icon-192.png" alt=""><div style="min-width:0"><div class="brand-name">${esc(d.settings.ClubName)}</div><div class="brand-sub">${isAdmin() ? 'Admin' : isBorrower() ? esc(d.borrower.Name) + ' · Borrower' : esc((me() || {}).Name || '')}${isBorrower() ? '' : ' · ' + fdate(d.settings.YearStart) + ' – ' + fdate(d.settings.YearEnd)}</div></div></div>
       <div class="row" style="flex-wrap:nowrap">
         <button class="icon-btn" onclick="openNotices()" title="Notifications">🔔${unread ? `<span class="dot">${unread}</span>` : ''}</button>
         <button class="icon-btn" onclick="refresh()" title="Refresh">↻</button>
@@ -470,7 +475,7 @@ function shell(content, gate) {
     <nav class="bottom">${mobile.map(n => `<button class="${S.tab === n[0] || (n[0] === 'more' && !mobile.some(x => x[0] === S.tab)) ? 'on' : ''}" onclick="${n[0] === 'more' ? 'openMore()' : `go('${n[0]}')`}"><span class="e">${n[1]}</span>${n[2].split(' ')[0]}${n[3] ? `<span class="b">${n[3]}</span>` : ''}</button>`).join('')}</nav>`}
     <main class="wrap">${content}</main>`;
 }
-function mobileBase() { return isAdmin() ? ['home', 'approvals', 'loans', 'chat'] : ['home', 'deposits', 'loans', 'chat']; }
+function mobileBase() { if (isBorrower()) return ['home', 'bme']; return isAdmin() ? ['home', 'approvals', 'loans', 'chat'] : ['home', 'deposits', 'loans', 'chat']; }
 function openMore() {
   const base = mobileBase(), nav = navItems().filter(n => !base.includes(n[0]));
   openModal('More', `<div class="list">${nav.map(n => `<div class="item click" onclick="go('${n[0]}')"><div class="t">${n[1]} ${n[2]}</div>${n[3] ? `<span class="pill p-red">${n[3]}</span>` : '<span class="muted">›</span>'}</div>`).join('')}
@@ -481,19 +486,23 @@ function openMore() {
    LOGIN
    ================================================================= */
 function loginView() {
-  const adm = S.loginMode === 'admin';
+  const adm = S.loginMode === 'admin', bor = S.loginMode === 'borrower';
   const notSet = API_URL.indexOf('PASTE_') === 0;
   return `<div class="login"><div class="login-card">
     <img class="logo" src="icon-192.png" alt="Little Fortune Club">
     <h1 class="serif">${esc(S.club)}</h1>
     <div class="tag">✨ Ipon together, grow together</div>
-    <div class="seg"><button class="${!adm ? 'on' : ''}" onclick="S.loginMode='member';render()">Member</button><button class="${adm ? 'on' : ''}" onclick="S.loginMode='admin';render()">Admin</button></div>
+    <div class="seg"><button class="${!adm && !bor ? 'on' : ''}" onclick="S.loginMode='member';try{localStorage.setItem('lfc_mode','member')}catch(e){};render()">Member</button><button class="${bor ? 'on' : ''}" onclick="S.loginMode='borrower';try{localStorage.setItem('lfc_mode','borrower')}catch(e){};render()">Borrower</button><button class="${adm ? 'on' : ''}" onclick="S.loginMode='admin';render()">Admin</button></div>
     <form onsubmit="doLogin();return false;">
       ${adm ? `<label>Admin password<input id="lgPass" type="password" autocomplete="current-password" required></label>`
+            : bor ? (isStandalone() ? `<label>Email<input id="lgEm" type="email" autocomplete="username" required></label>
+               <label>PIN<input id="lgPin" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" required></label>
+               <div class="hint">For non-members with a loan from the club. PIN = last 4 digits of your mobile number.</div>
+               <button type="button" class="btn block" onclick="openSignCode()">✍️ I have a signing code</button>` : `<div class="note n-gold" style="margin:0">📲 Borrowers need to <b>install the app</b> first.</div><button type="button" class="btn gold block" onclick="S.showWall=true;render()">Show me how to install</button>`)
             : `<label>Member ID<input id="lgId" placeholder="e.g. LF01" autocomplete="username" autocapitalize="characters" required></label>
                <label>PIN<input id="lgPin" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" required></label>`}
-      <label class="check"><input type="checkbox" id="lgRem" checked> Keep me logged in on this phone</label>
-      <button class="btn pri block" type="submit">Log in</button>
+      ${bor && !isStandalone() ? '' : `<label class="check"><input type="checkbox" id="lgRem" checked> Keep me logged in on this phone</label>
+      <button class="btn pri block" type="submit">Log in</button>`}
     </form>
     ${notSet ? `<div class="note n-warn" style="margin-top:14px;text-align:left">Setup needed: paste your Apps Script Web App URL into <b>API_URL</b> in index.html.</div>` : ''}
     <div style="margin-top:14px">${installHTML()}</div>
@@ -502,7 +511,9 @@ function loginView() {
 async function doLogin() {
   setBusy(true);
   try {
-    const r = S.loginMode === 'admin' ? await api('login', { password: val('lgPass') }) : await api('memberLogin', { memberId: val('lgId'), pin: val('lgPin') });
+    const r = S.loginMode === 'admin' ? await api('login', { password: val('lgPass') })
+      : S.loginMode === 'borrower' ? await api('borrowerLogin', { email: val('lgEm'), pin: val('lgPin') })
+      : await api('memberLogin', { memberId: val('lgId'), pin: val('lgPin') });
     S.token = r.token; S.role = r.role;
     saveSession($('lgRem') && $('lgRem').checked);
     render(); await refresh();
@@ -868,22 +879,39 @@ function openLoan(id) {
     ${st === 'Late' ? `<div class="note n-red">⚠️ ${c.daysLate} days late. Late fee so far: ${peso(c.penalty)}.</div>` : ''}
     ${sigList(l.sigs)}
     ${l.IDFileID ? `<div class="attach" id="lid2">${fileBtn(l.IDFileID, '🪪 Borrower ID', 'lid2')}</div>` : ''}
+    ${l.Status === 'Active' && st !== 'Paid' && (isAdmin() || l.GuarantorID === D().me) ? `<div class="note n-info" style="margin-top:12px"><b>Remind the borrower</b><div class="tiny" style="margin:2px 0 8px">Automatic reminders go out ${esc(D().settings.ReminderDays || '3,1,0')} days before the due date, then every ${D().settings.LateFeeDays} days while late.</div><div class="row">
+      <button class="btn sm pri" onclick="act('remindLoan',{id:'${l.LoanID}'},'Reminder sent 🔔',true).then(d=>d&&openLoan('${l.LoanID}'))">🔔 Send reminder now</button>
+      <button class="btn sm" onclick="shareReminder('${l.LoanID}')">💬 Remind via Messenger</button>
+      ${l.Type !== 'Member' ? `<button class="btn sm" onclick="if(confirm('Email ${esc(l.Borrower).replace(/&#39;/g, '')} their borrower app login? Their PIN resets to the last 4 digits of their mobile number.'))act('borrowerAccess',{id:'${l.LoanID}'},'App access emailed 📧',true).then(d=>d&&openLoan('${l.LoanID}'))">🔑 Send borrower app access</button>` : ''}
+    </div></div>` : ''}
     ${l.Status === 'Active' ? `<h3 style="font-size:15px;margin:16px 0 8px">Payments</h3>${loanPays.length ? `<div class="tbl"><table><tbody>${loanPays.map(p => `<tr><td>${fdate(p.PayDate)}</td><td class="n">${peso(p.Amount)}</td><td>${pill(p.Status)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No payments yet.</div>'}` : ''}`,
     `${certBtn(l.doc)}${(l.Status === 'For Approval' || l.Status === 'Awaiting Borrower') && !isAdmin() && l.CreatedBy === D().me ? `<button class="btn red" onclick="if(confirm('Cancel this application?'))act('cancelLoan',{id:'${l.LoanID}'},'Cancelled.')">Cancel application</button>` : ''}
      ${isAdmin() && l.Status === 'For Approval' ? `<button class="btn pri" onclick="reviewLoan('${l.LoanID}')">Review</button>` : ''}
      ${l.Status === 'Active' && st !== 'Paid' && (isAdmin() || l.mine) ? `<button class="btn pri" onclick="openPayment('${l.LoanID}')">💚 Pay</button>` : ''}<button class="btn" onclick="closeModal()">Close</button>`, 'loan');
 }
+function reminderMsg(l) {
+  const s = D().settings, c = l.calc || {};
+  const left = Math.round((Date.parse(l.DueDate) - Date.parse(today())) / 86400000);
+  const when = c.status === 'Late' ? `is LATE by ${c.daysLate} day(s) (late fee ${pesoS(s.LateFeeAmount)} every ${s.LateFeeDays} days)` : left === 0 ? 'is due TODAY' : left === 1 ? 'is due TOMORROW' : `is due on ${fdate(l.DueDate)}`;
+  return `Hi ${l.Borrower}! 😊 Friendly reminder from ${s.ClubName}: your loan ${when}. Balance: ${peso(c.balance)}.\n\nHow to pay: ${s.PaymentInfo || 'please message the admin.'}\n\nYou can also check and pay in the app: ${s.AppUrl || location.origin + location.pathname}`;
+}
+async function shareReminder(id) {
+  const l = D().loans.find(v => v.LoanID === id); const text = reminderMsg(l);
+  if (navigator.share) { try { await navigator.share({ text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(text); toast('Reminder copied! Paste it in Messenger.'); } catch (e) { prompt('Copy this reminder:', text); }
+}
 function openPayment(loanId, payId) {
   const l = D().loans.find(v => v.LoanID === loanId), p = payId ? D().payments.find(v => v.PaymentID === payId) : null;
-  const m = me(), adm = isAdmin();
+  const m = isBorrower() ? null : me(), adm = isAdmin();
   openModal(p ? 'Edit payment' : 'Loan payment 💚', `<div class="stack">
+    ${isBorrower() && D().settings.PaymentInfo ? `<div class="note n-gold" style="margin:0">💳 <b>How to pay:</b> ${esc(D().settings.PaymentInfo)}</div>` : ''}
     ${p && p.Status === 'Rejected' ? `<div class="note n-red" style="margin:0">↩️ Returned: ${esc(p.RejectReason)}</div>` : ''}
     <div class="calc"><div>Borrower <b>${esc(l.Borrower)}</b></div><div>Balance <b>${peso(l.calc.balance)}</b></div>${l.calc.penalty ? `<div>Late fees included <b>${peso(l.calc.penalty)}</b></div>` : ''}<div>Due <b>${fdate(l.DueDate)}</b></div></div>
     <div class="grid2"><label>Amount<input id="pyA" type="number" min="1" step="0.01" inputmode="decimal" value="${p ? p.Amount : Math.min(l.calc.balance, l.calc.perMonth || l.calc.balance)}"></label><label>Date paid<input id="pyD" type="date" max="${today()}" value="${p ? p.PayDate : today()}"></label></div>
     <label>Reference no.<input id="pyR" value="${esc(p ? p.RefNo : '')}" placeholder="Optional"></label>
     <label>Receipt / screenshot ${p && p.ReceiptFileID ? '(leave empty to keep)' : ''}<input id="pyF" type="file" accept="image/*,application/pdf"></label>
     <div class="row"><button type="button" class="btn sm" onclick="$('pyA').value=${l.calc.balance}">Pay full balance</button></div>
-    ${adm ? sigHTML('adm', { allowSaved: D().hasAdminSig, label: 'Admin signature (received)' }) + '<div class="hint">Payments you record as admin are confirmed right away.</div>' : sigHTML('py', { allowSaved: !!(m && m.SigFileID), label: 'Payer signature' }) + '<div class="hint">Payments go to interest first, then the loan amount, then late fees. The admin confirms before it counts.</div>'}
+    ${adm ? sigHTML('adm', { allowSaved: D().hasAdminSig, label: 'Admin signature (received)' }) + '<div class="hint">Payments you record as admin are confirmed right away.</div>' : sigHTML('py', { allowSaved: isBorrower() ? D().borrower.hasSig : !!(m && m.SigFileID), label: 'Payer signature' }) + '<div class="hint">Payments go to interest first, then the loan amount, then late fees. The admin confirms before it counts.</div>'}
   </div>`, `<button class="btn" onclick="closeModal()">Cancel</button><button class="btn pri" onclick="savePayment('${loanId}','${payId || ''}')">${adm ? 'Record & confirm' : p ? 'Re-submit' : 'Submit payment'}</button>`, 'payment');
 }
 async function savePayment(loanId, payId) {
@@ -1063,6 +1091,40 @@ function openReleaseSign(id) {
 }
 
 /* =================================================================
+   BORROWER (outside, non-member)
+   ================================================================= */
+function vBorrowerHome() {
+  const d = D(), s = d.settings;
+  const loans = d.loans.slice().sort((a, b) => String(b.CreatedAt).localeCompare(String(a.CreatedAt)));
+  const pays = d.payments.slice().sort((a, b) => String(b.SubmittedAt).localeCompare(String(a.SubmittedAt)));
+  const open = loans.filter(l => l.Status === 'Active' && l.calc.status !== 'Paid');
+  const card = l => { const st = loanStatus(l), c = l.calc || {}; const left = l.DueDate ? Math.round((Date.parse(l.DueDate) - Date.parse(today())) / 86400000) : null;
+    return `<div class="hero" style="${st === 'Late' ? 'background:linear-gradient(135deg,#8f2a20,#c0392b)' : ''}">
+      <div class="lbl">Loan ${esc(l.LoanID)} · ${l.Status === 'For Approval' ? 'waiting for approval' : st === 'Paid' ? 'fully paid 🎉' : st === 'Late' ? `LATE by ${c.daysLate} day(s)` : left === 0 ? 'due TODAY' : `due in ${left} day(s)`}</div>
+      <div class="big">${l.Status === 'For Approval' ? peso(l.Amount) : peso(c.balance)}</div>
+      <div class="hero-grid">
+        <div><b>${peso(l.Amount)}</b><span>Loan amount</span></div>
+        <div><b>${l.Status === 'Active' ? fdate(l.DueDate) : '—'}</b><span>Due date</span></div>
+        <div><b>${peso(c.paid || 0)}</b><span>Paid so far</span></div>
+        <div><b>${peso(c.penalty || 0)}</b><span>Late fees</span></div>
+      </div>
+      <div class="row" style="margin-top:14px">${l.Status === 'Active' && st !== 'Paid' ? `<button class="btn gold" onclick="openPayment('${l.LoanID}')">💚 Pay now</button>` : ''}<button class="btn" onclick="openLoan('${l.LoanID}')">Details</button>${certBtn(l.doc)}</div>
+    </div>`; };
+  return `<div class="page-h"><h2>Hi ${esc(d.borrower.Name.split(' ')[0])}! 👋</h2></div>
+    ${loans.length ? loans.map(card).join('') : '<div class="card empty"><span class="e">🌸</span>No active loans right now.</div>'}
+    ${open.length && s.PaymentInfo ? `<div class="card"><h3>💳 How to pay</h3><div class="rules" style="font-size:14.5px">${esc(s.PaymentInfo)}</div><div class="hint" style="margin-top:8px">After paying, tap <b>Pay now</b> and upload your receipt. The admin confirms it, then your balance updates.</div></div>` : ''}
+    <div class="card"><h3>🧾 My payments</h3>${pays.length ? `<div class="list">${pays.map(myPayItem).join('')}</div>` : '<div class="empty">No payments yet.</div>'}</div>
+    <div class="card"><h3>🔔 Reminders on your phone</h3>${pushHTML()}${installHTML()}</div>`;
+}
+function vBorrowerMe() {
+  const d = D();
+  return `<div class="page-h"><h2>Me 🙋</h2></div>
+    <div class="card"><h3>👤 My account</h3><div class="kv"><div>Name<b>${esc(d.borrower.Name)}</b></div><div>Email<b>${esc(d.borrower.Email)}</b></div></div></div>
+    <div class="card"><h3>🔔 Notifications & app</h3>${pushHTML()}${installHTML()}</div>
+    <div class="card"><h3>🔑 Change PIN</h3><div class="grid2"><label>Current PIN<input id="cpO" type="password" inputmode="numeric" maxlength="6"></label><label>New PIN<input id="cpN" type="password" inputmode="numeric" maxlength="6"></label></div><button class="btn" style="margin-top:12px" onclick="changePin()">Update PIN</button></div>`;
+}
+
+/* =================================================================
    SETTINGS (admin)
    ================================================================= */
 function vSettings() {
@@ -1072,12 +1134,14 @@ function vSettings() {
     <div class="two">
       <div class="card"><h3>🏦 Club settings</h3><div class="stack">
         <div class="grid2"><label>Club name<input id="stName" value="${esc(s.ClubName)}"></label><label>Admin name (on certificates)<input id="stAdm" value="${esc(s.AdminName)}"></label></div>
+        <div class="grid2"><label>Reminder days before due<input id="stRD" value="${esc(s.ReminderDays || '3,1,0')}" placeholder="3,1,0"></label><label>&nbsp;<span class="hint">e.g. 3,1,0 means 3 days before, 1 day before, and on the due date</span></label></div>
+        <label>How to pay (shown in reminders)<textarea id="stPI" style="min-height:70px" placeholder="e.g. GCash 0917 123 4567 (Mia B.) then upload your receipt in the app">${esc(s.PaymentInfo || '')}</textarea></label>
         <div class="grid2"><label>Admin email (gets alerts & replies)<input id="stAE" type="email" value="${esc(s.AdminEmail || '')}" placeholder="Leave empty to use your Google account"></label><label>App link (for emails)<input id="stAU" value="${esc(s.AppUrl || '')}"></label></div>
         <div class="grid2"><label>Club year starts<input id="stYS" type="date" value="${s.YearStart}"></label><label>Club year ends<input id="stYE" type="date" value="${s.YearEnd}"></label></div>
         <div class="grid2"><label>Minimum deposit (₱)<input id="stMin" type="number" value="${s.MinDeposit}"></label><label>Reserved budget (₱)<input id="stRes" type="number" value="${s.ReserveFund}"></label></div>
         <div class="grid2"><label>Max members<input id="stMax" type="number" value="${s.MaxMembers}"></label><label>Loan interest (% / month)<input id="stRate" type="number" step="0.01" value="${s.DefaultRatePct}"></label></div>
         <div class="grid2"><label>Late fee (₱)<input id="stLF" type="number" step="0.01" value="${s.LateFeeAmount}"></label><label>Charged every (days)<input id="stLD" type="number" value="${s.LateFeeDays}"></label></div>
-        <button class="btn pri" onclick="act('saveSettings',{settings:{ClubName:val('stName'),AdminName:val('stAdm'),AdminEmail:val('stAE'),AppUrl:val('stAU'),YearStart:val('stYS'),YearEnd:val('stYE'),MinDeposit:val('stMin'),ReserveFund:val('stRes'),MaxMembers:val('stMax'),DefaultRatePct:val('stRate'),LateFeeAmount:val('stLF'),LateFeeDays:val('stLD')}},'Settings saved ✨')">Save settings</button>
+        <button class="btn pri" onclick="act('saveSettings',{settings:{ClubName:val('stName'),AdminName:val('stAdm'),AdminEmail:val('stAE'),AppUrl:val('stAU'),ReminderDays:val('stRD'),PaymentInfo:val('stPI'),YearStart:val('stYS'),YearEnd:val('stYE'),MinDeposit:val('stMin'),ReserveFund:val('stRes'),MaxMembers:val('stMax'),DefaultRatePct:val('stRate'),LateFeeAmount:val('stLF'),LateFeeDays:val('stLD')}},'Settings saved ✨')">Save settings</button>
       </div></div>
       <div>
         <div class="card"><h3>✍️ My admin signature</h3><p class="small muted" style="margin-top:0">Save once, then countersign with one tap. Each use is time-stamped on the certificate.</p>
@@ -1130,7 +1194,7 @@ function pushHTML(compact) {
   const chatOn = localStorage.getItem('lfc_push_chat') !== '0';
   if (compact) return on ? '' : `<button class="btn gold" style="margin-right:auto" onclick="enablePush()">🔔 Turn on phone alerts</button>`;
   return `<div class="stack" style="gap:8px;margin-bottom:10px">${on ? `<div class="note n-info" style="margin:0">✅ Phone alerts are ON for this device.</div>
-    <label class="check"><input type="checkbox" ${chatOn ? 'checked' : ''} onchange="setChatPush(this.checked)"> Also alert me for new chat messages</label>
+    ${isBorrower() ? '' : `<label class="check"><input type="checkbox" ${chatOn ? 'checked' : ''} onchange="setChatPush(this.checked)"> Also alert me for new chat messages</label>`}
     <div><button class="btn sm" onclick="disablePush()">Turn off on this device</button></div>`
     : perm === 'denied' ? `<div class="note n-red" style="margin:0">Notifications are blocked. Allow them in your phone or browser settings for this app, then come back.</div>`
     : `<button class="btn gold" onclick="enablePush()">🔔 Turn on phone alerts</button><div class="hint">You'll get a pop-up every time something is confirmed, and when it's your turn to sign.</div>`}</div>`;
@@ -1178,13 +1242,63 @@ async function doInstall() { if (!S.installEvt) return; S.installEvt.prompt(); a
 /* =================================================================
    OUTSIDE BORROWER SIGNING PAGE (?sign=TOKEN)
    ================================================================= */
-async function signPage() {
+function inAppBrowser() { return /FBAN|FBAV|FB_IAB|FBIOS|Messenger|Instagram|Line\/|MicroMessenger|TikTok/i.test(navigator.userAgent || ''); }
+function isAndroid() { return /android/i.test(navigator.userAgent || ''); }
+function installWall(opts) {
+  opts = opts || {};
+  const ios = isIOS(), and = isAndroid(), iab = inAppBrowser();
+  const android = `<div class="card" style="margin:0 0 12px;${ios ? 'opacity:.75' : ''}"><h3>🤖 Android</h3><ol style="margin:0;padding-left:20px;line-height:1.9">
+      <li>Open this page in <b>Chrome</b>.</li>
+      <li>${S.installEvt ? `Tap this button: <button class="btn pri sm" onclick="doInstall()">📲 Install app</button>` : 'Tap the <b>⋮</b> menu (top right) → <b>Install app</b> or <b>Add to Home screen</b> → <b>Install</b>.'}</li>
+      <li>Open <b>Fortune Club</b> from your home screen.</li>
+      ${opts.code ? '<li>It will open your loan form automatically. If not, tap <b>I have a signing code</b> and type your full name.</li>' : '<li>Log in as <b>Borrower</b> with your email and PIN.</li>'}</ol></div>`;
+  const iphone = `<div class="card" style="margin:0 0 12px;${and ? 'opacity:.75' : ''}"><h3>🍎 iPhone</h3><ol style="margin:0;padding-left:20px;line-height:1.9">
+      <li>Open this page in <b>Safari</b>.</li>
+      <li>Tap the <b>Share</b> button <span style="display:inline-block;border:1.5px solid currentColor;border-radius:4px;padding:0 5px;font-size:12px">⬆︎</span> at the bottom.</li>
+      <li>Scroll down and tap <b>Add to Home Screen</b> → <b>Add</b>.</li>
+      <li>Open <b>Fortune Club</b> from your home screen.</li>
+      ${opts.code ? '<li>Tap <b>I have a signing code</b> and type your full name (shown above).</li>' : '<li>Log in as <b>Borrower</b> with your email and PIN.</li>'}</ol></div>`;
+  return `<div class="gate">
+    <div class="card" style="text-align:center;padding:26px 20px">
+      <img class="logo" src="icon-192.png" alt="">
+      <h2 class="serif" style="color:var(--em);margin:12px 0 6px">${opts.title || 'Install the app to continue'}</h2>
+      <p class="muted" style="margin:0">${opts.sub || 'Borrowers need the Fortune Club app to sign, pay and get due-date reminders. It takes less than a minute and it\'s free.'}</p>
+    </div>
+    ${iab ? `<div class="note n-red">⚠️ You opened this inside <b>Messenger/Facebook</b>, which can't install apps. Tap the <b>⋯</b> menu (top right) and choose <b>${ios ? 'Open in Safari' : 'Open in Chrome'}</b> (or <b>Open in external browser</b>), then follow the steps below.</div>` : ''}
+    ${opts.code ? `<div class="card" style="text-align:center"><div class="small muted" style="font-weight:700">YOUR SIGNING CODE = YOUR FULL NAME</div><div style="font-size:26px;font-weight:800;color:var(--em);margin:6px 0">${esc(opts.code)}</div><div class="hint">Type it exactly like this in the app. Your app PIN will be the <b>last 4 digits of your mobile number</b>.</div></div>` : ''}
+    ${ios ? iphone + android : android + iphone}
+    <div class="note n-info">💻 On a computer? In Chrome or Edge, click the install icon in the address bar, or open the menu and choose <b>Install Fortune Club</b>.</div>
+  </div>`;
+}
+function wallPage(inner) {
+  return `<header class="top"><div class="brand"><img class="logo sm" src="icon-192.png" alt=""><div><div class="brand-name">${esc((S.signInfo && S.signInfo.ClubName) || S.club)}</div><div class="brand-sub">Borrower</div></div></div></header><main class="wrap">${inner}</main>`;
+}
+async function openSignCode() {
+  openModal('Enter your signing code ✍️', `<div class="stack"><label>Your signing code (your full name)<input id="scC" placeholder="e.g. Rosa Santos" autocapitalize="words" autocomplete="name"></label><div class="hint">Type your full name exactly as it appears in the email we sent you.</div></div>`,
+    `<button class="btn" onclick="closeModal()">Cancel</button><button class="btn pri" onclick="useSignCode()">Continue</button>`);
+}
+async function useSignCode() {
+  setBusy(true);
+  try { const info = await api('signInfo', { token: val('scC') }); S.signToken = info.Token; try { localStorage.setItem('lfc_sign', info.Token); } catch (e) {} closeModal(); signPage(info); }
+  catch (e) { toast(e.message, true); } finally { setBusy(false); }
+}
+
+async function signPage(preloaded) {
   const app = $('app');
   app.innerHTML = `<div class="center"><div><img class="logo" src="icon-192.png" alt=""><p class="muted">Loading your loan…</p></div></div>`;
-  let info;
-  try { info = await api('signInfo', { token: S.signToken }); }
-  catch (e) { app.innerHTML = `<div class="center"><div><img class="logo" src="icon-192.png" alt=""><h2 class="serif" style="margin-top:12px">Link not available</h2><p class="muted">${esc(e.message)}</p></div></div>`; return; }
+  let info = preloaded;
+  try { if (!info) info = await api('signInfo', { token: S.signToken }); }
+  catch (e) {
+    try { localStorage.removeItem('lfc_sign'); } catch (x) {}
+    app.innerHTML = `<div class="center"><div><img class="logo" src="icon-192.png" alt=""><h2 class="serif" style="margin-top:12px">Link not available</h2><p class="muted">${esc(e.message)}</p><a class="btn pri" style="text-decoration:none;margin-top:10px" href="${location.pathname}">Go to the app</a></div></div>`; return;
+  }
   S.signInfo = info;
+  // Installing the app is required before signing.
+  if (!isStandalone()) {
+    try { localStorage.setItem('lfc_sign', info.Token); localStorage.setItem('lfc_mode', 'borrower'); } catch (e) {}
+    app.innerHTML = wallPage(installWall({ code: info.SignCode, title: 'Hi ' + esc(info.BorrowerName) + '! Install the app to sign 📲', sub: esc(info.Guarantor) + ' is guaranteeing your loan of <b>' + peso(info.Amount) + '</b>. To sign, pay and get due-date reminders, please install the Fortune Club app first. It\'s free and takes less than a minute.' }));
+    return;
+  }
   app.innerHTML = `<header class="top"><div class="brand"><img class="logo sm" src="icon-192.png" alt=""><div><div class="brand-name">${esc(info.ClubName)}</div><div class="brand-sub">Borrower signing</div></div></div></header>
   <main class="wrap"><div class="gate"><div class="card mcard bg" style="--bg:url('bg-loan.jpg');max-height:none;box-shadow:var(--sh)"><div class="mbody" style="border-radius:22px">
     <h2 class="serif" style="color:var(--em);font-size:23px">Hi ${esc(info.BorrowerName)}! ✍️</h2>
@@ -1198,6 +1312,7 @@ async function signPage() {
       <label>Photo of your ID (must show your signature)<input id="obI" type="file" accept="image/*" capture="environment"></label>
       <div><div class="small" style="font-weight:800;margin-bottom:6px">📝 Borrower Agreement</div><div class="legal">${esc(info.AgreementText)}</div></div>
       <label class="check"><input type="checkbox" id="obAg"> I have read and I agree to the borrower agreement. The ID I am submitting is mine.</label>
+      ${info.BorrowerEmail && !info.hasAccount ? `<div class="note n-gold" style="margin:0">📲 After signing, log in as <b>Borrower</b> with your email (${esc(info.BorrowerEmail)}). Your PIN is the <b>last 4 digits of your mobile number</b> above.</div>` : info.hasAccount ? `<div class="note n-info" style="margin:0">📲 You already have a borrower app account (${esc(info.BorrowerEmail)}). This loan will show there too.</div>` : ''}
       ${sigHTML('ob', { label: 'Your signature', placeholder: 'Sign exactly like on your ID ✍️', hint: 'Your signature must match the one on your ID.' })}
       <button class="btn pri block" onclick="submitOutside()">Sign & submit</button>
     </div></div></div></div></main>`;
@@ -1206,10 +1321,15 @@ async function signPage() {
 async function submitOutside() {
   try {
     const sig = sigGet('ob');
+    if (val('obC').replace(/\D/g, '').length < 4) throw new Error('Enter your mobile number. Its last 4 digits will be your app PIN.');
+    const pin = '';
     const idImage = await fileField('obI');
     setBusy(true);
-    await api('signSubmit', { token: S.signToken, form: { Name: val('obN'), Contact: val('obC'), IDType: val('obT'), Address: val('obA'), idImage, agree: $('obAg').checked, sig, device: device() } });
-    $('app').innerHTML = `<div class="center"><div><div style="font-size:52px">🎉</div><h2 class="serif" style="color:var(--em)">Signed! Thank you.</h2><p class="muted">The club admin will review and approve your loan. ${esc(S.signInfo.Guarantor)} will update you.</p></div></div>`;
+    await api('signSubmit', { token: S.signToken, form: { Name: val('obN'), Contact: val('obC'), IDType: val('obT'), Address: val('obA'), idImage, agree: $('obAg').checked, sig, pin, device: device() } });
+    try { localStorage.removeItem('lfc_sign'); } catch (e) {}
+    $('app').innerHTML = `<div class="center"><div><div style="font-size:52px">🎉</div><h2 class="serif" style="color:var(--em)">Signed! Thank you.</h2><p class="muted">The club admin will review and approve your loan. You'll get an email when it's approved.</p>
+      <div class="card" style="text-align:left;margin-top:14px"><h3>✅ Next: log in & turn on reminders</h3><p class="small" style="margin-top:0">Log in as <b>Borrower</b> with <b>${esc(S.signInfo.BorrowerEmail || 'your email')}</b>. Your PIN is the <b>last 4 digits of your mobile number</b>. Then turn on phone alerts so you don't miss your due date.</p><a class="btn pri block" style="text-decoration:none" href="${location.pathname}">Log in now</a></div></div></div>`;
+    S.loginMode = 'borrower'; try { localStorage.setItem('lfc_mode', 'borrower'); } catch (e) {}
   } catch (e) { toast(e.message, true); }
   finally { setBusy(false); }
 }
@@ -1219,6 +1339,7 @@ async function submitOutside() {
    ================================================================= */
 (async function boot() {
   if ('serviceWorker' in navigator && API_URL.indexOf('PASTE_') !== 0) { swReg().catch(() => {}); navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'open') { if (String(e.data.url).includes('tab=chat')) go('chat'); else refresh(); } }); }
+  if (!S.signToken && isStandalone()) { try { const t = localStorage.getItem('lfc_sign'); if (t) S.signToken = t; } catch (e) {} }
   if (S.signToken) { signPage(); return; }
   render();
   try { const info = await api('publicInfo'); S.club = info.ClubName || S.club; S.vapidKey = info.vapidKey; document.title = S.club; if (!S.token) render(); } catch (e) {}
