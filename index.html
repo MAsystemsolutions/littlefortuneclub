@@ -161,6 +161,14 @@ td.n,th.n{text-align:right;white-space:nowrap}
 .calc b{float:right}
 .legal{background:#fbfaf6;border:1px solid var(--line);border-radius:12px;padding:12px;font-size:13px;line-height:1.6;max-height:180px;overflow:auto;white-space:pre-wrap}
 .rules{white-space:pre-wrap;line-height:1.75;font-size:15px}
+.srows{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff}
+.srow{display:grid;grid-template-columns:34px 1fr auto;gap:10px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line);font-size:14px}
+.srow:last-child{border-bottom:0}
+.srow.click{cursor:pointer}.srow.click:hover{background:#fffdf8}
+.srow .no{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:12.5px;background:#f3efe4;color:var(--muted)}
+.srow .no.ok{background:var(--em-soft);color:var(--em)}.srow .no.bad{background:var(--red-soft);color:var(--red)}
+.srow .r{text-align:right}.srow .r b{display:block}
+.srow .sub{font-size:12px;color:var(--muted)}
 .paybox{background:#fff;border:2px solid var(--gold2);border-radius:16px;padding:12px 14px}
 .paych{display:flex;gap:12px;align-items:center;padding:8px 0;border-bottom:1px dashed var(--line)}
 .paych:last-of-type{border-bottom:0}
@@ -492,7 +500,7 @@ function render() {
     if (m && m.Status === 'For Approval') { app.innerHTML = shell(waitingGate(), true); return; }
     if (m && m.Status === 'Removed') { app.innerHTML = shell(`<div class="center"><div><h2 class="serif">Your access was removed.</h2><p class="muted">Please contact the admin.</p></div></div>`, true); return; }
   }
-  const views = { home: vHome, approvals: vApprovals, deposits: vDeposits, loans: vLoans, members: vMembers, dividends: vDividends, money: vMoney, chat: vChat, rules: vRules, me: vMe, settings: vSettings };
+  const views = { ledger: vLedger, home: vHome, approvals: vApprovals, deposits: vDeposits, loans: vLoans, members: vMembers, dividends: vDividends, money: vMoney, chat: vChat, rules: vRules, me: vMe, settings: vSettings };
   const nav = navItems();
   if (!nav.some(n => n[0] === S.tab)) S.tab = 'home';
   app.innerHTML = shell((views[S.tab] || vHome)());
@@ -502,10 +510,10 @@ function render() {
 function navItems() {
   if (isAdmin()) {
     const pend = pendingCount();
-    return [['home', '🏠', 'Home'], ['approvals', '✅', 'Approvals', pend], ['deposits', '🐷', 'Deposits'], ['loans', '💸', 'Loans'], ['members', '👯', 'Members'], ['dividends', '🍀', 'Dividends'], ['money', '🧾', 'Payouts & Expenses'], ['chat', '💬', 'Chat', S.tab === 'chat' ? 0 : unreadChat()], ['rules', '📜', 'Rules'], ['settings', '⚙️', 'Settings']];
+    return [['home', '🏠', 'Home'], ['approvals', '✅', 'Approvals', pend], ['deposits', '🐷', 'Deposits'], ['loans', '💸', 'Loans'], ['members', '👯', 'Members'], ['dividends', '🍀', 'Dividends'], ['money', '🧾', 'Payouts & Expenses'], ['ledger', '📒', 'Loan Ledger'], ['chat', '💬', 'Chat', S.tab === 'chat' ? 0 : unreadChat()], ['rules', '📜', 'Rules'], ['settings', '⚙️', 'Settings']];
   }
   const m = me(); const todo = m ? D().releases.filter(r => r.MemberID === m.MemberID && r.Status === 'Awaiting Member').length : 0;
-  return [['home', '🏠', 'Home'], ['deposits', '🐷', 'Deposits'], ['loans', '💸', 'Loans'], ['members', '👯', 'Club'], ['dividends', '🍀', 'Dividends'], ['chat', '💬', 'Chat', S.tab === 'chat' ? 0 : unreadChat()], ['rules', '📜', 'Rules'], ['me', '🙋', 'Me', todo]];
+  return [['home', '🏠', 'Home'], ['deposits', '🐷', 'Deposits'], ['loans', '💸', 'Loans'], ['members', '👯', 'Club'], ['dividends', '🍀', 'Dividends'], ['ledger', '📒', 'Loan Ledger'], ['chat', '💬', 'Chat', S.tab === 'chat' ? 0 : unreadChat()], ['rules', '📜', 'Rules'], ['me', '🙋', 'Me', todo]];
 }
 function pendingCount() {
   const d = D();
@@ -791,7 +799,8 @@ function reviewLoan(id) {
 function apCalc(P) {
   const r = Number(val('apR')) || 0, n = Math.max(1, Math.round(Number(val('apN')) || 1)), rel = (val('apRel') || today()).slice(0, 10);
   const i = r2(P * r / 100 * n);
-  $('apCalc').innerHTML = `<div>Interest <b>${peso(i)}</b></div><div>Total to pay <b>${peso(P + i)}</b></div><div>Per month <b>${peso((P + i) / n)}</b></div><div>Due date <b>${fdate(addMonths(rel, n))}</b></div>`;
+  const per = r2((P + i) / n), last = r2(P + i - per * (n - 1));
+  $('apCalc').innerHTML = `<div>Interest <b>${peso(i)}</b></div><div>Total to pay <b>${peso(P + i)}</b></div><div>Monthly payment <b>${peso(per)}${n > 1 && last !== per ? ` (last: ${peso(last)})` : ''}</b></div><div>Months <b>${n}</b></div><div>First payment due <b>${fdate(addMonths(rel, 1))}</b></div><div>Last payment due <b>${fdate(addMonths(rel, n))}</b></div>`;
 }
 async function approveLoan(id) {
   try { act('approveLoan', { id, RatePct: val('apR'), TermMonths: val('apN'), ReleasedAt: val('apRel'), ReleaseDate: val('apRel').slice(0, 10), sig: sigGet('adm'), device: device() }, 'Loan approved & released 💸'); }
@@ -884,10 +893,10 @@ function vLoans() {
     ${paid.length ? `<div class="card"><h3>🎉 Fully paid</h3>${loanTable(paid)}</div>` : ''}`;
 }
 function loanTable(list) {
-  return `<div class="tbl"><table><thead><tr><th>Borrower</th><th class="n">Loan</th><th class="n">Balance</th><th>Due</th><th>Status</th><th></th></tr></thead><tbody>
+  return `<div class="tbl"><table><thead><tr><th>Borrower</th><th class="n">Loan</th><th class="n">Balance</th><th>Next payment</th><th>Status</th><th></th></tr></thead><tbody>
     ${list.map(l => { const st = loanStatus(l); return `<tr><td><b>${esc(l.Borrower)}</b><div class="tiny muted">${l.Type === 'Member' ? 'Member' : 'Guarantor: ' + esc(l.GuarantorName)}</div></td>
     <td class="n">${peso(l.Amount)}<div class="tiny muted">${l.RatePct}% × ${l.TermMonths} mo</div>${l.ReleaseDate ? `<div class="tiny muted">released ${released(l)}</div>` : ''}</td><td class="n"><b>${peso(l.calc.balance)}</b>${l.calc.penalty ? `<div class="tiny" style="color:var(--red)">incl. ${peso(l.calc.penalty)} late fee</div>` : ''}</td>
-    <td class="nowrap">${fdate(l.DueDate)}${st === 'Late' ? `<div class="tiny" style="color:var(--red)">${l.calc.daysLate} days late</div>` : ''}</td><td>${pill(st)}</td>
+    <td class="nowrap">${l.calc.nextDue ? `${peso(l.calc.toPay)}<div class="tiny muted">on ${fdate(l.calc.nextDue)}</div>` : '—'}${st === 'Late' ? `<div class="tiny" style="color:var(--red)">${l.calc.daysLate} days late</div>` : ''}</td><td>${pill(st)}</td>
     <td class="right nowrap">${st !== 'Paid' && (isAdmin() || l.mine) ? `<button class="btn sm pri" onclick="openPayment('${l.LoanID}')">Pay</button> ` : ''}<button class="btn sm" onclick="openLoan('${l.LoanID}')">View</button></td></tr>`; }).join('')}
   </tbody></table></div>`;
 }
@@ -896,7 +905,7 @@ function myPayItem(p) {
   return `<div class="item"><div><div class="t">${peso(p.Amount)} → ${esc(p.Borrower)} ${pill(p.Status)}</div><div class="m">Paid ${fdate(p.PayDate)}${p.RefNo ? ' · Ref ' + esc(p.RefNo) : ''}${p.ConfirmedBy ? ' · ✅ confirmed by ' + esc(p.ConfirmedBy) : ''}</div>${p.Status === 'Rejected' ? `<div class="m" style="color:var(--red)">↩️ ${esc(p.RejectReason)}</div>` : ''}</div>
     <div class="row" style="justify-content:flex-end">${editable ? `<button class="btn sm" onclick="openPayment('${p.LoanID}','${p.PaymentID}')">✏️ Edit</button><button class="btn sm red" onclick="if(confirm('Cancel this payment?'))act('cancelPayment',{id:'${p.PaymentID}'},'Cancelled.')">Cancel</button>` : ''}${fileBtn(p.ReceiptFileID, '🧾')}${certBtn(p.doc)}</div></div>`;
 }
-function loanCalcHTML(P, r, n) { const i = r2(P * r / 100 * n); return `<div>Interest (${r}%/mo) <b>${peso(i)}</b></div><div>Total to pay <b>${peso(P + i)}</b></div><div>Per month <b>${peso(n ? (P + i) / n : 0)}</b></div><div>Due around <b>${fdate(addMonths(today(), n))}</b></div>`; }
+function loanCalcHTML(P, r, n) { const i = r2(P * r / 100 * n), per = r2(n ? (P + i) / n : 0); return `<div>Interest (${r}%/mo) <b>${peso(i)}</b></div><div>Total to pay <b>${peso(P + i)}</b></div><div>Monthly payment <b>${peso(per)} × ${n}</b></div><div>Paid every month on <b>the day you receive the money</b></div>`; }
 function lcalc() { const P = Number(val('lnA')) || 0, n = Math.max(1, Math.round(Number(val('lnN')) || 1)); $('lnCalc').innerHTML = loanCalcHTML(P, Number(D().settings.DefaultRatePct), n); }
 
 function openApplyLoan() {
@@ -995,7 +1004,7 @@ function openLoan(id) {
     ${l.RejectReason ? `<div class="note n-red">${esc(l.RejectReason)}</div>` : ''}
     <div class="kv">
       <div>Loan amount<b>${peso(l.Amount)}</b></div><div>Interest<b>${l.RatePct}%/mo × ${l.TermMonths} mo</b></div>
-      ${l.Status === 'Active' ? `<div>Total to pay<b>${peso(c.base)}</b></div><div>Paid so far<b>${peso(c.paid)}</b></div><div>Late fees<b>${peso(c.penalty)}</b></div><div>Balance<b>${peso(c.balance)}</b></div><div>Money released<b>${released(l)}</b></div>${l.ApprovedBy ? `<div>Approved by<b>${esc(l.ApprovedBy)}</b></div>` : ''}<div>Due date<b>${fdate(l.DueDate)}</b></div>` : ''}
+      ${l.Status === 'Active' ? `<div>Total to pay<b>${peso(c.base)}</b></div><div>Monthly payment<b>${peso(c.perMonth)}</b></div><div>Next payment<b>${c.nextDue ? peso(c.toPay) + ' · ' + fdate(c.nextDue) : '—'}</b></div><div>Paid so far<b>${peso(c.paid)}</b></div><div>Late fees<b>${peso(c.penalty)}</b></div><div>Balance<b>${peso(c.balance)}</b></div><div>Money released<b>${released(l)}</b></div>${l.ApprovedBy ? `<div>Approved by<b>${esc(l.ApprovedBy)}</b></div>` : ''}<div>Final due date<b>${fdate(l.DueDate)}</b></div>` : ''}
       ${l.GuarantorName ? `<div>Guarantor<b>${esc(l.GuarantorName)}</b></div>` : ''}${l.BorrowerContact ? `<div>Contact<b>${esc(l.BorrowerContact)}</b></div>` : ''}${l.BorrowerEmail ? `<div>Email<b>${esc(l.BorrowerEmail)}</b></div>` : ''}
       <div style="grid-column:1/-1">Purpose<b>${esc(l.Purpose || '—')}</b></div>
     </div>
@@ -1006,17 +1015,30 @@ function openLoan(id) {
       <button class="btn sm pri" onclick="act('remindLoan',{id:'${l.LoanID}'},'Reminder sent 🔔',true).then(d=>d&&openLoan('${l.LoanID}'))">🔔 Send reminder now</button>
       <button class="btn sm" onclick="shareReminder('${l.LoanID}')">💬 Remind via Messenger</button>
     </div></div>` : ''}
-    ${l.Status === 'Active' ? `<h3 style="font-size:15px;margin:16px 0 8px">Payments</h3>${loanPays.length ? `<div class="tbl"><table><tbody>${loanPays.map(p => `<tr><td>${fdate(p.PayDate)}</td><td class="n">${peso(p.Amount)}</td><td>${pill(p.Status)}${p.ConfirmedBy ? `<div class="tiny muted">by ${esc(p.ConfirmedBy)}</div>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No payments yet.</div>'}` : ''}`,
+    ${l.Status === 'Active' && c.schedule ? `<h3 style="font-size:15px;margin:16px 0 8px">📅 Monthly payment schedule</h3>${progressHTML(c)}<div style="margin-top:8px">${scheduleHTML(c)}</div>` : ''}
+    ${l.Status === 'Active' ? `<h3 style="font-size:15px;margin:16px 0 8px">Payments received</h3>${loanPays.length ? `<div class="tbl"><table><tbody>${loanPays.map(p => `<tr><td>${fdate(p.PayDate)}</td><td class="n">${peso(p.Amount)}</td><td>${pill(p.Status)}${p.ConfirmedBy ? `<div class="tiny muted">by ${esc(p.ConfirmedBy)}</div>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No payments yet.</div>'}` : ''}`,
     `${certBtn(l.doc)}${(l.Status === 'For Approval' || l.Status === 'Awaiting Borrower') && !isAdmin() && l.CreatedBy === D().me ? `<button class="btn red" onclick="if(confirm('Cancel this application?'))act('cancelLoan',{id:'${l.LoanID}'},'Cancelled.')">Cancel application</button>` : ''}
      ${isAdmin() && l.Status === 'For Approval' ? `<button class="btn pri" onclick="reviewLoan('${l.LoanID}')">Review</button>` : ''}
      ${l.Status === 'Active' && st !== 'Paid' && (isAdmin() || l.mine) ? `<button class="btn pri" onclick="openPayment('${l.LoanID}')">💚 Pay</button>` : ''}<button class="btn" onclick="closeModal()">Close</button>`, 'loan');
   if (l.SignToken && (isAdmin() || l.GuarantorID === D().me)) setTimeout(() => drawQR('qrBox', portalLink(l.SignToken)), 80);
 }
+function scheduleHTML(c) {
+  const sc = c.schedule || []; if (!sc.length) return '';
+  const pillFor = st => ({ 'Paid': 'p-green', 'Paid late': 'p-amber', 'Late': 'p-red', 'Due today': 'p-blue', 'Upcoming': 'p-gray' }[st] || 'p-gray');
+  return `<div class="srows">${sc.map(x => `<div class="srow"><span class="no ${x.paidOn ? 'ok' : x.status === 'Late' ? 'bad' : ''}">${x.no}</span>
+    <div><b>${fdate(x.due)}</b><div class="sub">${x.paidOn ? 'paid ' + fdate(x.paidOn) : x.paid > 0 ? 'partly paid ' + peso(x.paid) : ''}${x.fee ? ` <span style="color:var(--red)">· late fee ${peso(x.fee)}</span>` : ''}</div></div>
+    <div class="r"><b>${peso(x.amount)}</b><span class="pill ${pillFor(x.status)}">${esc(x.status === 'Late' ? 'LATE' : x.status)}</span></div></div>`).join('')}</div>`;
+}
+function progressHTML(c) {
+  const sc = c.schedule || []; if (!sc.length) return '';
+  const done = sc.filter(x => x.paidOn).length, pctv = Math.round(done / sc.length * 100);
+  return `<div style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)"><div style="flex:1;height:7px;background:#eee7d6;border-radius:9px;overflow:hidden"><div style="width:${pctv}%;height:100%;background:linear-gradient(90deg,var(--em2),var(--gold2))"></div></div><b style="color:var(--ink)">${done} of ${sc.length} paid</b></div>`;
+}
 function reminderMsg(l) {
   const s = D().settings, c = l.calc || {};
-  const left = Math.round((Date.parse(l.DueDate) - Date.parse(today())) / 86400000);
-  const when = c.status === 'Late' ? `is LATE by ${c.daysLate} day(s) (late fee ${pesoS(s.LateFeeAmount)} every ${s.LateFeeDays} days)` : left === 0 ? 'is due TODAY' : left === 1 ? 'is due TOMORROW' : `is due on ${fdate(l.DueDate)}`;
-  return `Hi ${l.Borrower}! 😊 Friendly reminder from ${s.ClubName}: your loan ${when}. Balance: ${peso(c.balance)}.\n\nHow to pay: ${(s.PaymentChannels || []).filter(x => x.label).map(x => x.label + (x.name ? ' – ' + x.name : '') + (x.number ? ' ' + x.number : '')).join(' / ') || ''} ${s.PaymentInfo || ''}\n\nYou can also check and pay in the app: ${s.AppUrl || location.origin + location.pathname}`;
+  const nd = c.nextDue || l.DueDate, left = Math.round((Date.parse(nd) - Date.parse(today())) / 86400000);
+  const when = c.status === 'Late' ? `has a LATE monthly payment (${c.daysLate} day(s) late; late fee ${pesoS(s.LateFeeAmount)} every ${s.LateFeeDays} days)` : left === 0 ? `payment ${c.nextNo} of ${l.TermMonths} is due TODAY` : left === 1 ? `payment ${c.nextNo} of ${l.TermMonths} is due TOMORROW` : `payment ${c.nextNo} of ${l.TermMonths} is due on ${fdate(nd)}`;
+  return `Hi ${l.Borrower}! 😊 Friendly reminder from ${s.ClubName}: your loan ${when}. Amount to pay: ${peso(c.toPay)}. Remaining balance: ${peso(c.balance)}.\n\nHow to pay: ${(s.PaymentChannels || []).filter(x => x.label).map(x => x.label + (x.name ? ' – ' + x.name : '') + (x.number ? ' ' + x.number : '')).join(' / ') || ''} ${s.PaymentInfo || ''}\n\nYou can also check and pay in the app: ${s.AppUrl || location.origin + location.pathname}`;
 }
 async function shareReminder(id) {
   const l = D().loans.find(v => v.LoanID === id); const text = reminderMsg(l);
@@ -1029,8 +1051,8 @@ function openPayment(loanId, payId) {
   openModal(p ? 'Edit payment' : 'Loan payment 💚', `<div class="stack">
     ${p && p.Status === 'Rejected' ? `<div class="note n-red" style="margin:0">↩️ Returned: ${esc(p.RejectReason)}</div>` : ''}
     ${adm ? '' : payBoxHTML('Send your loan payment here')}
-    <div class="calc"><div>Borrower <b>${esc(l.Borrower)}</b></div><div>Balance <b>${peso(l.calc.balance)}</b></div>${l.calc.penalty ? `<div>Late fees included <b>${peso(l.calc.penalty)}</b></div>` : ''}<div>Due <b>${fdate(l.DueDate)}</b></div></div>
-    <div class="grid2"><label>Amount<input id="pyA" type="number" min="1" step="0.01" inputmode="decimal" value="${p ? p.Amount : Math.min(l.calc.balance, l.calc.perMonth || l.calc.balance)}"></label><label>Date paid<input id="pyD" type="date" max="${today()}" value="${p ? p.PayDate : today()}"></label></div>
+    <div class="calc"><div>Borrower <b>${esc(l.Borrower)}</b></div><div>Amount due now <b>${peso(l.calc.toPay)}</b></div><div>Next due <b>${fdate(l.calc.nextDue || l.DueDate)}</b></div><div>Remaining balance <b>${peso(l.calc.balance)}</b></div>${l.calc.penalty ? `<div>Late fees so far <b>${peso(l.calc.penalty)}</b></div>` : ''}</div>
+    <div class="grid2"><label>Amount<input id="pyA" type="number" min="1" step="0.01" inputmode="decimal" value="${p ? p.Amount : (l.calc.toPay || l.calc.balance)}"></label><label>Date paid<input id="pyD" type="date" max="${today()}" value="${p ? p.PayDate : today()}"></label></div>
     <label>Reference no.<input id="pyR" value="${esc(p ? p.RefNo : '')}" placeholder="Optional"></label>
     <label>Receipt / screenshot ${p && p.ReceiptFileID ? '(leave empty to keep)' : ''}<input id="pyF" type="file" accept="image/*,application/pdf"></label>
     <div class="row"><button type="button" class="btn sm" onclick="$('pyA').value=${l.calc.balance}">Pay full balance</button></div>
@@ -1042,6 +1064,49 @@ async function savePayment(loanId, payId) {
     const sig = sigGet(isAdmin() ? 'adm' : 'py'); const receipt = await fileField('pyF');
     act('submitPayment', { form: { LoanID: loanId, PaymentID: payId || '', Amount: val('pyA'), PayDate: val('pyD'), RefNo: val('pyR'), receipt, sig, device: device() } }, isAdmin() ? 'Payment recorded ✅' : 'Payment sent to admin 💚');
   } catch (e) { toast(e.message, true); }
+}
+
+/* =================================================================
+   LOAN LEDGER (transparency for everyone)
+   ================================================================= */
+function vLedger() {
+  const d = D(), f = S.filter.led || 'Open';
+  const act = d.loans.filter(l => l.Status === 'Active');
+  const ym = today().slice(0, 7);
+  const sum = (arr, fn) => arr.reduce((a, x) => a + (fn(x) || 0), 0);
+  const lentOut = sum(act.filter(l => l.calc.status !== 'Paid'), l => l.Amount - (l.calc.principalPaid || 0));
+  const collected = sum(act, l => l.calc.paid);
+  const toCollect = sum(act, l => l.calc.balance);
+  const lateAmt = sum(act.filter(l => l.calc.status === 'Late'), l => l.calc.dueNow);
+  const month = [];
+  act.forEach(l => (l.calc.schedule || []).forEach(x => { if (x.due.slice(0, 7) === ym || x.status === 'Late') month.push({ l, x }); }));
+  month.sort((a, b) => a.x.due.localeCompare(b.x.due));
+  const pillFor = st => ({ 'Paid': 'p-green', 'Paid late': 'p-amber', 'Late': 'p-red', 'Due today': 'p-blue', 'Upcoming': 'p-gray' }[st] || 'p-gray');
+  const unpaid = month.filter(m => !m.x.paidOn);
+  const list = act.filter(l => f === 'All' || (f === 'Open' ? l.calc.status !== 'Paid' : f === 'Late' ? l.calc.status === 'Late' : f === 'On track' ? l.calc.status === 'Active' : l.calc.status === 'Paid'))
+    .sort((a, b) => (a.calc.status === 'Late' ? -1 : 0) - (b.calc.status === 'Late' ? -1 : 0) || String(a.calc.nextDue || 'z').localeCompare(String(b.calc.nextDue || 'z')));
+  const statusTag = l => l.calc.status === 'Late' ? '<span class="pill p-red">⚠️ LATE</span>' : l.calc.status === 'Paid' ? '<span class="pill p-green">🎉 Paid</span>' : '<span class="pill p-green">✅ On track</span>';
+  return `<div class="page-h"><h2>Loan Ledger 📒</h2><span class="muted small">It's our money, so everyone can see where it is.</span></div>
+    <div class="stats">
+      ${stat('💸', 'Lent out now', peso(lentOut), act.filter(l => l.calc.status !== 'Paid').length + ' open loans')}
+      ${stat('💚', 'Collected so far', peso(collected), 'All confirmed payments')}
+      ${stat('📤', 'Still to collect', peso(toCollect), 'Incl. interest & late fees')}
+      ${stat('⚠️', 'Late right now', peso(lateAmt), act.filter(l => l.calc.status === 'Late').length + ' late loan(s)')}
+    </div>
+    <div class="card"><h3>📅 Payments due this month <span class="pill ${unpaid.length ? 'p-amber' : 'p-green'}">${unpaid.length ? unpaid.length + ' not paid yet' : 'all paid'}</span></h3>
+      ${month.length ? `<div class="srows">${month.map(({ l, x }) => `<div class="srow click" onclick="openLoan('${l.LoanID}')"><span class="no ${x.paidOn ? 'ok' : x.status === 'Late' ? 'bad' : ''}">${x.paidOn ? '✓' : x.status === 'Late' ? '!' : '•'}</span>
+        <div><b>${esc(l.Borrower)}</b><div class="sub">Payment ${x.no} of ${l.TermMonths} · due ${fdate(x.due)}${l.GuarantorName ? ' · guarantor ' + esc(l.GuarantorName) : ''}${x.fee ? ` <span style="color:var(--red)">· late fee ${peso(x.fee)}</span>` : ''}</div></div>
+        <div class="r"><b>${peso(x.amount)}</b><span class="pill ${pillFor(x.status)}">${x.status === 'Late' ? 'NOT PAID · LATE' : x.status === 'Upcoming' || x.status === 'Due today' ? 'Not paid yet' : esc(x.status)}</span></div></div>`).join('')}</div>` : '<div class="empty"><span class="e">🌸</span>No payments due this month.</div>'}
+    </div>
+    <div class="card"><div class="between" style="margin-bottom:12px"><h3 style="margin:0">📒 All loans</h3>
+      <div class="seg" style="margin:0;flex-wrap:wrap">${['Open', 'Late', 'On track', 'Paid', 'All'].map(x => `<button class="${f === x ? 'on' : ''}" onclick="S.filter.led='${x}';render()">${x}</button>`).join('')}</div></div>
+      ${list.length ? `<div class="list">${list.map(l => `<div class="item click" onclick="openLoan('${l.LoanID}')" style="display:block">
+        <div class="between"><div><span class="t">${esc(l.Borrower)}</span> <span class="tiny muted">${esc(l.LoanID)} · ${l.Type === 'Member' ? 'Member' : 'Outside · guarantor ' + esc(l.GuarantorName)}</span></div>${statusTag(l)}</div>
+        <div class="m" style="margin:4px 0 8px">${peso(l.Amount)} at ${l.RatePct}%/mo × ${l.TermMonths} mo · released ${released(l)}${l.ApprovedBy ? ' · approved by ' + esc(l.ApprovedBy) : ''}</div>
+        ${progressHTML(l.calc)}
+        <div class="kv" style="margin:10px 0 0;grid-template-columns:repeat(auto-fill,minmax(120px,1fr))"><div>Monthly<b>${peso(l.calc.perMonth)}</b></div><div>Next payment<b>${l.calc.nextDue ? fdate(l.calc.nextDue) : '—'}</b></div><div>Balance<b>${peso(l.calc.balance)}</b></div><div>Late fees<b>${peso(l.calc.penalty)}</b></div></div>
+      </div>`).join('')}</div>` : '<div class="empty">No loans here.</div>'}
+    </div>`;
 }
 
 /* =================================================================
@@ -1307,6 +1372,9 @@ function vSettings() {
         <div class="card"><h3>✍️ My admin signature</h3><p class="small muted" style="margin-top:0">Save once, then countersign with one tap. Each use is time-stamped on the certificate.</p>
           ${D().hasAdminSig ? '<div class="note n-info">✅ Signature on file. Draw below to replace it.</div>' : ''}${sigHTML('admsave', { label: 'Draw your signature' })}<button class="btn pri" style="margin-top:10px" onclick="try{act('saveAdminSignature',{sig:sigGet('admsave')},'Signature saved ✍️')}catch(e){toast(e.message,true)}">Save signature</button></div>
         <div class="card"><h3>🔔 Notifications</h3>${pushHTML()}<button class="btn sm" style="margin-top:8px" onclick="api('testPush').then(()=>toast('Test sent! Check your phone.')).catch(e=>toast(e.message,true))">Send test notification</button>${installHTML()}</div>
+        <div class="card"><h3>🧾 Monthly statements</h3><p class="small muted" style="margin-top:0">On the 1st of every month, each member gets an email statement for last month: deposits, savings, loans, next payment due and dividend.</p>
+          <div class="row"><button class="btn sm" onclick="api('sendStatements',{onlyMe:true}).then(r=>toast('Sample sent to your email ('+r.period+')')).catch(e=>toast(e.message,true))">Send me a sample</button>
+          <button class="btn sm" onclick="if(confirm('Send last month\'s statement to ALL members now?'))api('sendStatements',{onlyMe:false}).then(r=>toast('Sent to '+r.sent+' members ('+r.period+')')).catch(e=>toast(e.message,true))">Send to all now</button></div></div>
         <div class="card"><h3>📧 Email</h3><p class="small muted" style="margin-top:0">Sent right away: invites, signing requests, certificates (PDF), returned items, and new submissions (to you). Club updates and chat go out in one summary at 8 PM daily, to stay within Gmail's limit of about 100 recipients per day.</p>
           <button class="btn sm" onclick="api('testEmail').then(r=>toast('Test email sent to '+r.to+' · '+r.left+' left today')).catch(e=>toast(e.message,true))">Send test email</button></div>
         <div class="card"><h3>🔑 Admin password</h3><div class="grid2"><label>Current<input id="pwO" type="password"></label><label>New (6+ chars)<input id="pwN" type="password"></label></div><button class="btn" style="margin-top:12px" onclick="api('changePassword',{oldPassword:val('pwO'),newPassword:val('pwN')}).then(()=>{toast('Password updated');$('pwO').value=$('pwN').value=''}).catch(e=>toast(e.message,true))">Update password</button></div>
@@ -1451,8 +1519,9 @@ async function submitOutside() {
 function portalViewHTML(p) {
   const c = p.calc || {};
   const st = p.Status === 'Active' ? (c.status || 'Active') : p.Status;
-  const left = p.DueDate ? Math.round((Date.parse(p.DueDate) - Date.parse(p.today)) / 86400000) : null;
-  const label = p.Status === 'For Approval' ? 'Waiting for admin approval' : st === 'Paid' ? 'Fully paid 🎉' : st === 'Late' ? `LATE by ${c.daysLate} day(s)` : left === 0 ? 'Due TODAY' : left < 0 ? 'Past due' : `Due in ${left} day(s)`;
+  const nd = c.nextDue || p.DueDate;
+  const left = nd ? Math.round((Date.parse(nd) - Date.parse(p.today)) / 86400000) : null;
+  const label = p.Status === 'For Approval' ? 'Waiting for admin approval' : st === 'Paid' ? 'Fully paid 🎉' : st === 'Late' ? `Payment LATE by ${c.daysLate} day(s)` : left === 0 ? 'Payment due TODAY' : `Next payment in ${left} day(s)`;
   const pays = p.payments || [];
   return `${S.justSigned ? `<div class="note n-info">🎉 <b>Signed! Thank you.</b> The admin will review your loan. <b>Save this page or keep the QR code</b>. Scan it again anytime to see your balance and upload payments.</div>` : ''}
     <div class="hero" style="${st === 'Late' ? 'background:linear-gradient(135deg,#8f2a20,#c0392b)' : ''}">
@@ -1460,13 +1529,14 @@ function portalViewHTML(p) {
       <div class="big">${p.Status === 'Active' ? peso(c.balance) : peso(p.Total)}</div>
       <div class="hero-grid">
         <div><b>${peso(p.Amount)}</b><span>Loan amount</span></div>
-        <div><b>${p.DueDate ? fdate(p.DueDate) : '—'}</b><span>Due date</span></div>
+        <div><b>${c.nextDue ? peso(c.toPay) : '—'}</b><span>${c.nextDue ? 'Pay by ' + fdate(c.nextDue) : 'Next payment'}</span></div>
         <div><b>${peso(c.paid || 0)}</b><span>Paid so far</span></div>
         <div><b>${peso(c.penalty || 0)}</b><span>Late fees</span></div>
       </div>
       ${p.ReleaseDate ? `<div style="margin-top:10px;font-size:13px;opacity:.85">💸 Money released: <b>${p.ReleasedAt ? fwhen(p.ReleasedAt) : fdate(p.ReleaseDate)}</b></div>` : ''}
       <div class="row" style="margin-top:14px">${p.Status === 'Active' && st !== 'Paid' ? `<button class="btn gold" onclick="openPortalPay()">💚 Upload payment</button>` : ''}${p.cert ? `<button class="btn" onclick="portalShowFile('${p.cert}')">📜 Loan certificate</button>` : ''}</div>
     </div>
+    ${c.schedule ? `<div class="card"><h3>📅 Monthly payment schedule</h3>${progressHTML(c)}<div style="margin-top:8px">${scheduleHTML(c)}</div></div>` : ''}
     ${p.Status === 'Active' && st !== 'Paid' && (p.PaymentInfo || payChannels().length) ? `<div class="card"><h3>💳 How to pay</h3>${payBoxHTML('Send your payment here')}${p.PaymentInfo ? `<div class="rules" style="font-size:14.5px;margin-top:10px">${esc(p.PaymentInfo)}</div>` : ''}<div class="hint" style="margin-top:8px">After paying, tap <b>Upload payment</b> and attach your receipt. The admin confirms it, then your balance updates.</div></div>` : ''}
     <div class="card"><h3>🧾 Payments</h3>${pays.length ? `<div class="list">${pays.map(x => `<div class="item"><div><div class="t">${peso(x.Amount)} ${pill(x.Status)}</div><div class="m">Paid ${fdate(x.PayDate)}${x.RefNo ? ' · Ref ' + esc(x.RefNo) : ''}</div>${x.Status === 'Rejected' && x.mine ? `<div class="m" style="color:var(--red)">↩️ ${esc(x.RejectReason)}</div>` : ''}${x.Status === 'Pending' ? '<div class="m">Waiting for admin to confirm.</div>' : ''}</div>
       <div class="row" style="justify-content:flex-end">${x.mine && (x.Status === 'Pending' || x.Status === 'Rejected') && p.Status === 'Active' ? `<button class="btn sm" onclick="openPortalPay('${x.PaymentID}')">✏️ Edit</button>` : ''}${x.cert ? `<button class="btn sm" onclick="portalShowFile('${x.cert}')">📜</button>` : ''}</div></div>`).join('')}</div>` : '<div class="empty">No payments yet.</div>'}</div>
@@ -1483,8 +1553,8 @@ function openPortalPay(payId) {
     ${x && x.Status === 'Rejected' ? `<div class="note n-red" style="margin:0">↩️ Returned: ${esc(x.RejectReason)}</div>` : ''}
     ${payBoxHTML('Send your payment here')}
     ${p.PaymentInfo ? `<div class="note n-gold" style="margin:0">💳 ${esc(p.PaymentInfo)}</div>` : ''}
-    <div class="calc"><div>Balance <b>${peso(c.balance)}</b></div><div>Due <b>${fdate(p.DueDate)}</b></div></div>
-    <div class="grid2"><label>Amount paid<input id="ppA" type="number" min="1" step="0.01" inputmode="decimal" value="${x ? x.Amount : Math.min(c.balance || 0, c.perMonth || c.balance || 0)}"></label><label>Date paid<input id="ppD" type="date" max="${p.today}" value="${x ? x.PayDate : p.today}"></label></div>
+    <div class="calc"><div>Amount due now <b>${peso(c.toPay)}</b></div><div>Next due <b>${fdate(c.nextDue || p.DueDate)}</b></div><div>Remaining balance <b>${peso(c.balance)}</b></div></div>
+    <div class="grid2"><label>Amount paid<input id="ppA" type="number" min="1" step="0.01" inputmode="decimal" value="${x ? x.Amount : (c.toPay || c.balance || 0)}"></label><label>Date paid<input id="ppD" type="date" max="${p.today}" value="${x ? x.PayDate : p.today}"></label></div>
     <label>Reference no.<input id="ppR" value="${esc(x ? x.RefNo : '')}" placeholder="Optional"></label>
     <label>Receipt / screenshot ${x ? '(leave empty to keep the current one)' : ''}<input id="ppF" type="file" accept="image/*,application/pdf"></label>
     <div class="row"><button type="button" class="btn sm" onclick="$('ppA').value=${c.balance || 0}">Pay full balance</button></div>
