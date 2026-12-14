@@ -161,6 +161,32 @@ td.n,th.n{text-align:right;white-space:nowrap}
 .calc b{float:right}
 .legal{background:#fbfaf6;border:1px solid var(--line);border-radius:12px;padding:12px;font-size:13px;line-height:1.6;max-height:180px;overflow:auto;white-space:pre-wrap}
 .rules{white-space:pre-wrap;line-height:1.75;font-size:15px}
+#docv{position:fixed;inset:0;z-index:200;background:#e9e4d8;overflow:auto;-webkit-overflow-scrolling:touch}
+body.doc-open{overflow:hidden}
+.dv-bar{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 14px;background:var(--em);color:#fff;font-size:14px}
+.dv-bar b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dv-bar .btn{background:#fff;color:var(--em);border-color:#fff}.dv-bar .btn.pri{background:var(--gold2);color:#1d2a25;border-color:var(--gold2)}
+.dv-wrap{padding:18px 10px 40px}
+.paper{max-width:780px;margin:0 auto;background:#fff;padding:34px 38px;border-radius:4px;box-shadow:0 8px 30px rgba(0,0,0,.12);color:#1d2a25;font-family:Georgia,'Times New Roman',serif;font-size:14.5px;line-height:1.6}
+.dv-head{display:flex;flex-direction:column;align-items:center;gap:6px;border-bottom:3px double var(--gold2);padding-bottom:12px;margin-bottom:18px;text-align:center}
+.dv-head img{width:150px;height:150px;border-radius:10px;object-fit:cover;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.dv-org{font-size:22px;font-weight:700;color:var(--em);letter-spacing:.02em}
+.dv-sub{font-size:12px;color:#7a6a3a;font-family:Inter,Arial,sans-serif}
+.dv-tag{font:800 10px/1.3 Inter,Arial,sans-serif;letter-spacing:.12em;color:#9a7b1d;border:1.5px solid var(--gold2);padding:6px 8px;border-radius:6px}
+.dv-title{text-align:center;font-size:20px;text-transform:uppercase;letter-spacing:.06em;margin:6px 0 2px;color:#0f3d33}
+.dv-subt{text-align:center;color:#6f7d76;font-size:13px}
+.dv-meta{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;font:12px Inter,Arial,sans-serif;color:#6f7d76;margin:14px 0 10px}
+.dv-tbl{width:100%;border-collapse:collapse;margin:10px 0 16px;font:13px/1.5 Inter,Arial,sans-serif}
+.dv-tbl th{width:36%;text-align:left;background:#faf6ec;color:#5b5440;font-weight:700;vertical-align:top}
+.dv-tbl th,.dv-tbl td{border:1px solid #e4dcc7;padding:7px 10px}
+.dv-h{font-size:15px;text-transform:uppercase;letter-spacing:.05em;color:#0f3d33;border-bottom:1px solid #e4dcc7;padding-bottom:4px;margin:22px 0 8px}
+.dv-txt p{margin:0 0 9px;text-align:justify}.dv-cap{font-weight:700;text-align:center!important}
+.dv-sigs{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:22px;margin-top:30px}
+.dv-sig{display:flex;flex-direction:column;font:12.5px/1.5 Inter,Arial,sans-serif}.dv-sig .dv-line{border-bottom:1px solid #1d2a25;height:46px;margin-bottom:4px}.dv-sig span{color:#6f7d76}
+.dv-foot{margin-top:26px;padding-top:10px;border-top:1px solid #e4dcc7;font:11px/1.5 Inter,Arial,sans-serif;color:#6f7d76}
+.dv-letter p{margin:0 0 12px;text-align:justify}.dv-re{text-align:left!important;margin-top:16px!important}
+@media(max-width:600px){.paper{padding:22px 18px;font-size:14px}.dv-head img{width:120px;height:120px}.dv-tbl th{width:42%}}
+@media print{body>*:not(#docv){display:none!important}#docv{position:static;background:#fff;overflow:visible}.no-print{display:none!important}.dv-wrap{padding:0}.paper{box-shadow:none;max-width:none;padding:0}@page{margin:16mm}}
 .srows{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff}
 .srow{display:grid;grid-template-columns:34px 1fr auto;gap:10px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line);font-size:14px}
 .srow:last-child{border-bottom:0}
@@ -621,7 +647,8 @@ function membershipGate(m) {
           </div></div>
         <div><div class="small" style="font-weight:800;margin-bottom:6px">📜 Club Rules</div><div class="legal">${esc(s.RulesText)}</div></div>
         <div><div class="small" style="font-weight:800;margin-bottom:6px">🤝 Membership Consent</div><div class="legal">${esc(s.MembershipText)}</div></div>
-        <label class="check"><input type="checkbox" id="mfAgree"> I have read and I agree to the Club Rules and the Membership Consent.</label>
+        <div>${docBtn('docMembership()')}</div>${gateHint('mfAgree')}
+        <label class="check"><input type="checkbox" id="mfAgree" disabled> I have read and I agree to the Club Rules and the Membership Consent.</label>
         ${sigHTML('mem', { label: 'Your real signature', hint: 'This becomes your signature on file for club forms.' })}
         <button class="btn pri block" onclick="submitMembership()">Submit membership form ✨</button>
       </div>
@@ -922,7 +949,8 @@ function openApplyLoan() {
     <div class="calc" id="lnCalc"></div>
     <div class="hint">The admin can adjust the rate or term when approving. A loan becomes LATE after the due date: ${pesoS(s.LateFeeAmount)} every ${s.LateFeeDays} days.</div>
     <div><div class="small" style="font-weight:800;margin-bottom:6px">📝 Loan Waiver</div><div class="legal">${esc(s.LoanWaiverText)}</div></div>
-    <label class="check"><input type="checkbox" id="lnAg"> I have read and I agree to the loan waiver.</label>
+    <div>${docBtn('docMemberLoan()')}</div>${gateHint('lnAg')}
+    <label class="check"><input type="checkbox" id="lnAg" disabled> I have read and I agree to the loan waiver.</label>
     ${sigHTML('ln', { allowSaved: !!m.SigFileID, label: 'Borrower signature' })}
   </div>`, `<button class="btn" onclick="closeModal()">Cancel</button><button class="btn pri" onclick="applyLoan()">Sign & apply</button>`, 'loan');
 }
@@ -940,7 +968,8 @@ function openOutsideLoan() {
     <label>Purpose<input id="olP"></label>
     <div class="calc" id="lnCalc"></div>
     <div><div class="small" style="font-weight:800;margin-bottom:6px">🛡 Guarantor Undertaking</div><div class="legal">${esc(s.GuarantorText)}</div></div>
-    <label class="check"><input type="checkbox" id="olAg"> I agree to be the guarantor and to pay if the borrower doesn't.</label>
+    <div>${docBtn('docOutside()')}</div>${gateHint('olAg')}
+    <label class="check"><input type="checkbox" id="olAg" disabled> I agree to be the guarantor and to pay if the borrower doesn't.</label>
     ${sigHTML('gu', { allowSaved: !!m.SigFileID, label: 'Guarantor signature (you)' })}
     <div class="hint">📱 Next you'll get a <b>QR code</b>. Let the borrower scan it (or send them the image). It opens their loan page in any browser, with no app needed. They sign and upload a photo of an ID that shows their signature, then the admin approves. That's 3 signatures in total. Later, the same QR shows their balance and lets them upload payments. <b>You</b> get the due-date reminders for this loan.</div>
   </div>`, `<button class="btn" onclick="closeModal()">Cancel</button><button class="btn pri" onclick="applyOutside()">Sign & get QR code</button>`, 'loan');
@@ -1015,7 +1044,10 @@ function openLoan(id) {
     </div>
     ${st === 'Late' ? `<div class="note n-red">⚠️ ${c.daysLate} days late. Late fee so far: ${peso(c.penalty)}.</div>` : ''}
     ${sigList(l.sigs)}
+    ${l.Type !== 'Member' && l.mine && (l.BorrowerAddress || l.Workplace || (l.refs || []).length) ? `<div class="kv" style="margin-top:10px">${l.BorrowerAddress ? `<div style="grid-column:1/-1">Address<b>${esc(l.BorrowerAddress)}</b></div>` : ''}${l.Workplace ? `<div style="grid-column:1/-1">Workplace / income<b>${esc(l.Workplace)}</b></div>` : ''}${(l.refs || []).map((r, k) => `<div>Reference ${k + 1}<b>${esc(r[0])} (${esc(r[1])})<br><a href="tel:${esc(r[2])}">${esc(r[2])}</a></b></div>`).join('')}</div><div class="tiny muted">Contact references only to ask how to reach the borrower. Don't tell them about the loan.</div>` : ''}
     ${l.IDFileID ? `<div class="attach" id="lid2">${fileBtn(l.IDFileID, '🪪 Borrower ID', 'lid2')}</div>` : ''}
+    ${l.SelfieFileID ? `<div class="attach" id="lid3">${fileBtn(l.SelfieFileID, '🤳 Selfie with ID', 'lid3')}</div>` : ''}
+    ${l.Type !== 'Member' && l.Status === 'Active' && st !== 'Paid' && (isAdmin() || l.GuarantorID === D().me) ? `<div class="row" style="margin-top:10px">${docBtn(`openDemand('${l.LoanID}')`, 'Demand letter')}</div>` : ''}
     ${l.Status === 'Active' && st !== 'Paid' && (isAdmin() || l.GuarantorID === D().me) ? `<div class="note n-info" style="margin-top:12px"><b>Remind the borrower</b><div class="tiny" style="margin:2px 0 8px">Automatic reminders go out ${esc(D().settings.ReminderDays || '3,1,0')} days before the due date, then every ${D().settings.LateFeeDays} days while late.</div><div class="row">
       <button class="btn sm pri" onclick="act('remindLoan',{id:'${l.LoanID}'},'Reminder sent 🔔',true).then(d=>d&&openLoan('${l.LoanID}'))">🔔 Send reminder now</button>
       <button class="btn sm" onclick="shareReminder('${l.LoanID}')">💬 Remind via Messenger</button>
@@ -1069,6 +1101,136 @@ async function savePayment(loanId, payId) {
     const sig = sigGet(isAdmin() ? 'adm' : 'py'); const receipt = await fileField('pyF');
     act('submitPayment', { form: { LoanID: loanId, PaymentID: payId || '', Amount: val('pyA'), PayDate: val('pyD'), RefNo: val('pyR'), receipt, sig, device: device() } }, isAdmin() ? 'Payment recorded ✅' : 'Payment sent to admin 💚');
   } catch (e) { toast(e.message, true); }
+}
+
+/* =================================================================
+   OFFICIAL DOCUMENTS (view / print before signing) + DEMAND LETTER
+   ================================================================= */
+function closeDoc() { const el = $('docv'); if (el) el.remove(); document.body.classList.remove('doc-open'); }
+function docBody(t) {
+  return esc(t || '').split('\n').map(line => {
+    if (!line.trim()) return '';
+    const m = line.match(/^(\d+)\.\s+([A-Z][A-Z0-9 ,'’()\/&:-]+?)\.\s(.*)$/);
+    if (m) return `<p><b>${m[1]}. ${m[2]}.</b> ${m[3]}</p>`;
+    if (/^[A-Z0-9 ,'’()\/&:—-]{6,}$/.test(line.trim())) return `<p class="dv-cap">${line}</p>`;
+    return `<p>${line}</p>`;
+  }).join('');
+}
+function officialDoc(o) {
+  closeDoc();
+  const st = S.data ? D().settings : {};
+  const club = o.club || st.ClubName || 'Little Fortune Club', cust = o.custodian || st.FundCustodian || '';
+  const el = document.createElement('div'); el.id = 'docv';
+  const fields = (o.fields || []).filter(f => f && f[1] !== undefined && f[1] !== '');
+  el.innerHTML = `<div class="dv-bar no-print"><b>📄 ${esc(o.title)}</b><span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm" onclick="window.print()">🖨 Print / PDF</button><button class="btn sm pri" onclick="closeDoc()">Done</button></span></div>
+  <div class="dv-wrap"><div class="paper">
+    <div class="dv-head"><img src="logo-official.jpg" alt="${esc(club)}"><div class="dv-sub">Savings & Lending Club${cust ? ' · Fund Custodian: ' + esc(cust) : ''}</div><div class="dv-tag">OFFICIAL CLUB DOCUMENT</div></div>
+    ${o.html ? o.html : `
+    <h1 class="dv-title">${esc(o.title)}</h1>
+    ${o.subtitle ? `<div class="dv-subt">${esc(o.subtitle)}</div>` : ''}
+    <div class="dv-meta"><span>Reference: <b>${esc(o.ref || 'To be assigned on signing')}</b></span><span>Prepared: <b>${fdate(today())}</b></span></div>
+    ${fields.length ? `<table class="dv-tbl">${fields.map(f => `<tr><th>${esc(f[0])}</th><td>${esc(String(f[1]))}</td></tr>`).join('')}</table>` : ''}
+    ${(o.texts || []).map(t => `<h2 class="dv-h">${esc(t.title)}</h2><div class="dv-txt">${docBody(t.body)}</div>`).join('')}
+    ${(o.signers || []).length ? `<h2 class="dv-h">Signatures</h2><div class="dv-sigs">${o.signers.map(sg => `<div class="dv-sig"><div class="dv-line"></div><b>${esc(sg[0] || '')}</b><span>${esc(sg[1])}</span><span>Date: ____________________</span></div>`).join('')}</div>` : ''}
+    <div class="dv-foot">${o.draft === false ? '' : '<b>Copy for review.</b> '}This document is signed electronically in the ${esc(club)} app. Electronic signatures are legally binding under Republic Act No. 8792 (Electronic Commerce Act of 2000). Once all parties sign, a Certificate of Completion with every signature, date, time and device is issued and emailed.</div>`}
+  </div></div>`;
+  document.body.appendChild(el); document.body.classList.add('doc-open');
+  if (o.gate) { const g = $(o.gate); if (g) { g.disabled = false; const h = $(o.gate + 'H'); if (h) h.remove(); } }
+}
+function docBtn(fn, label) { return `<button type="button" class="btn sm gold" onclick="${fn}">📄 ${label || 'View the full official document'}</button>`; }
+function gateHint(id) { return `<div class="hint" id="${id}H">🔒 Open and read the official document first, then you can tick the box.</div>`; }
+function loanNums(P, r, n) { n = Math.max(1, n); const i = r2(P * r / 100 * n), base = r2(P + i), per = r2(base / n), last = r2(base - per * (n - 1)); return { i, base, per, last, n }; }
+function loanDocFields(P, r, n) {
+  const x = loanNums(P, r, n);
+  return [['Loan amount', peso(P)], ['Interest', `${r}% per month × ${n} month(s) = ${peso(x.i)}`], ['Total to pay', peso(x.base)],
+    ['Monthly payment', n > 1 ? `${peso(x.per)} × ${n - 1}, then ${peso(x.last)} on the last month` : `${peso(x.base)} (one payment)`],
+    ['Payment due dates', 'Every month, on the same day of the month as the date the money is released'],
+    ['Late fee', `${pesoS(D() ? D().settings.LateFeeAmount : 0)} every ${D() ? D().settings.LateFeeDays : ''} days after a due date, for each late payment`]];
+}
+function docMembership() {
+  const s = D().settings, pilot = (document.querySelector('input[name=mfPilot]:checked') || {}).value || '—';
+  officialDoc({ title: 'Membership Application & Consent', subtitle: 'Club year ' + fdate(s.YearStart) + ' to ' + fdate(s.YearEnd), gate: 'mfAgree',
+    fields: [['Full name', val('mfName') || '—'], ['Mobile number', val('mfPhone') || '—'], ['Email', val('mfEmail') || '—'], ['Birthday', val('mfBday') ? fdate(val('mfBday')) : '—'], ['Home address', val('mfAddr') || '—'], ['Former Team Pilot Fund member', pilot], ['Mission', s.MissionText], ['Vision', s.VisionText]],
+    texts: [{ title: 'Club Rules', body: s.RulesText }, { title: 'Membership Consent', body: s.MembershipText }],
+    signers: [[val('mfName'), 'Member'], ['', 'Admin (Approved)']] });
+}
+function docMemberLoan() {
+  const s = D().settings, P = Number(val('lnA')) || 0, n = Math.max(1, Math.round(Number(val('lnN')) || 1)), m = me() || {};
+  officialDoc({ title: 'Promissory Note & Loan Waiver (Member Loan)', gate: 'lnAg',
+    fields: [['Borrower', (m.Name || '') + (m.MemberID ? ' (' + m.MemberID + ')' : '')], ...loanDocFields(P, Number(s.DefaultRatePct), n), ['Purpose', val('lnP') || '—'], ['Final due date', 'On or before ' + fdate(s.YearEnd)]],
+    texts: [{ title: 'Loan Waiver', body: s.LoanWaiverText }],
+    signers: [[m.Name, 'Borrower (Member)'], ['', 'Admin (Approved & Released)']] });
+}
+function docOutside() {
+  const s = D().settings, P = Number(val('lnA')) || 0, n = Math.max(1, Math.round(Number(val('lnN')) || 1)), m = me() || {};
+  officialDoc({ title: 'Outside Borrower Loan & Guarantee', gate: 'olAg',
+    fields: [['Borrower', val('olN') || '—'], ['Borrower mobile no.', val('olC') || '—'], ['Guarantor', (m.Name || '') + (m.MemberID ? ' (' + m.MemberID + ')' : '')], ...loanDocFields(P, Number(s.DefaultRatePct), n), ['Purpose', val('olP') || '—']],
+    texts: [{ title: 'Guarantor Undertaking', body: s.GuarantorText }, { title: 'Borrower Agreement (the borrower signs this on their QR page)', body: s.OutsideBorrowerText }],
+    signers: [[val('olN'), 'Borrower'], [m.Name, 'Guarantor'], ['', 'Admin (Approved & Released)']] });
+}
+function docPortal() {
+  const i = S.portal;
+  officialDoc({ title: 'Borrower Agreement & Promissory Note', club: i.ClubName, custodian: i.FundCustodian, ref: i.LoanID, gate: 'obAg',
+    fields: [['Borrower', val('obN') || i.BorrowerName], ['Mobile number', val('obC') || i.BorrowerContact || '—'], ['Home address', val('obA') || '—'], ['Workplace / source of income', val('obW') || '—'],
+      ['Reference 1', [val('obR1n'), val('obR1r') && '(' + val('obR1r') + ')', val('obR1p')].filter(Boolean).join(' ') || '—'], ['Reference 2', [val('obR2n'), val('obR2r') && '(' + val('obR2r') + ')', val('obR2p')].filter(Boolean).join(' ') || '—'],
+      ['Guarantor', i.Guarantor], ['Loan amount', peso(i.Amount)], ['Interest', `${i.RatePct}% per month × ${i.TermMonths} month(s) = ${peso(i.Interest)}`], ['Total to pay', peso(i.Total)],
+      ['Monthly payment', (() => { const x = loanNums(i.Amount, i.RatePct, i.TermMonths); return i.TermMonths > 1 ? `${peso(x.per)} × ${i.TermMonths - 1}, then ${peso(x.last)} on the last month` : peso(x.base); })()],
+      ['Payment due dates', 'Every month, on the same day of the month as the date the money is released'], ['Late fee', `${pesoS(i.LateFee)} every ${i.LateDays} days after a due date, for each late payment`], ['Purpose', i.Purpose || '—']],
+    texts: [{ title: 'Borrower Agreement', body: i.AgreementText }],
+    signers: [[val('obN') || i.BorrowerName, 'Borrower'], [i.Guarantor, 'Guarantor'], ['', 'Admin (Approved & Released)']] });
+}
+function docRules() {
+  const s = D().settings;
+  officialDoc({ title: 'Club Rules', subtitle: 'Club year ' + fdate(s.YearStart) + ' to ' + fdate(s.YearEnd), ref: 'Club Rules ' + String(s.YearStart).slice(0, 4), draft: false,
+    fields: [['Mission', s.MissionText], ['Vision', s.VisionText], ['Fund Custodian', s.FundCustodian], ['Minimum deposit', pesoS(s.MinDeposit)], ['Reserved budget', pesoS(s.ReserveFund)], ['Loan interest', s.DefaultRatePct + '% per month'], ['Late fee', pesoS(s.LateFeeAmount) + ' every ' + s.LateFeeDays + ' days']],
+    texts: [{ title: 'Club Rules', body: s.RulesText }] });
+}
+function openDemand(id) {
+  const l = D().loans.find(v => v.LoanID === id), c = l.calc || {}, m = me() || {};
+  const full = c.lateCount >= 2;
+  openModal('Demand letter 📨', `<div class="stack">
+    <div class="note n-info" style="margin:0">A formal written demand is the usual first step before the barangay or a small claims case. Send it to ${esc(l.Borrower)} by Messenger, email, or print it and have them sign "received".</div>
+    <div class="sigopt" style="margin:0;flex-direction:column;align-items:stretch">
+      <label><input type="radio" name="dmT" value="due" ${full ? '' : 'checked'}> Demand the amount due now: <b>${peso(c.dueNow || c.toPay)}</b></label>
+      <label><input type="radio" name="dmT" value="full" ${full ? 'checked' : ''}> Demand the full remaining balance: <b>${peso(c.balance)}</b><div class="tiny muted">Allowed when 2 or more payments are late, or the borrower stopped replying (agreement rules 3 and 5).</div></label></div>
+    <div class="grid2"><label>Pay within (days)<input id="dmD" type="number" min="1" max="30" value="5"></label><label>Your mobile number<input id="dmP" value="${esc(m.Phone || '')}"></label></div>
+    <label>Reason for the full balance (optional)<select id="dmR"><option value="">— none —</option><option>two (2) or more monthly payments are late</option><option>you did not reply to my messages within the agreed period and could not be reached</option></select></label>
+  </div>`, `<button class="btn" onclick="closeModal()">Cancel</button><button class="btn pri" onclick="makeDemand('${id}')">Create letter</button>`);
+}
+function makeDemand(id) {
+  const l = D().loans.find(v => v.LoanID === id), c = l.calc || {}, m = me() || {}, s = D().settings;
+  const full = ((document.querySelector('input[name=dmT]:checked') || {}).value) === 'full';
+  const amt = full ? c.balance : (c.dueNow || c.toPay), days = Math.max(1, Math.round(Number(val('dmD')) || 5)), why = val('dmR');
+  const bsig = (l.sigs || []).find(x => /borrower/i.test(x.role || ''));
+  const late = (c.schedule || []).filter(x => x.status === 'Late');
+  const gName = l.GuarantorName || m.Name || '', phone = val('dmP');
+  closeModal();
+  officialDoc({ title: 'Demand Letter', html: `
+    <div class="dv-letter">
+      <p>${fdate(today())}</p>
+      <p><b>${esc(l.Borrower)}</b><br>${esc(l.BorrowerAddress || '')}${l.BorrowerContact ? '<br>' + esc(l.BorrowerContact) : ''}</p>
+      <p class="dv-re"><b>RE: ${full ? 'FINAL DEMAND FOR PAYMENT OF FULL BALANCE' : 'DEMAND FOR PAYMENT'} · LOAN ${esc(l.LoanID)}</b></p>
+      <p>Dear ${esc(l.Borrower)},</p>
+      <p>On ${released(l)}, you received a loan of <b>${peso(l.Amount)}</b> from ${esc(s.ClubName)}, which I guaranteed as your guarantor, under the Borrower Agreement and Promissory Note that you signed electronically${bsig ? ' on ' + fwhen(bsig.at) : ''}. You agreed to pay a total of <b>${peso(c.base)}</b> in ${l.TermMonths} monthly payment(s) of ${peso(c.perMonth)}, due every month on the same day as the release date.</p>
+      <p>Based on the records as of today:</p>
+      <table class="dv-tbl">
+        <tr><th>Total amount to pay</th><td>${peso(c.base)}</td></tr>
+        <tr><th>Paid so far</th><td>${peso(c.paid)}</td></tr>
+        ${late.length ? `<tr><th>Late payments</th><td>${late.map(x => `Payment ${x.no} of ${l.TermMonths}, due ${fdate(x.due)} (${peso(x.amount - x.paid)})`).join('<br>')}</td></tr>` : ''}
+        <tr><th>Late fees so far</th><td>${peso(c.penalty || 0)}</td></tr>
+        <tr><th>Remaining balance</th><td>${peso(c.balance)}</td></tr>
+        <tr><th>Amount demanded</th><td><b>${peso(amt)}</b></td></tr>
+      </table>
+      ${full ? `<p>Under your agreement, the entire remaining balance becomes immediately due${why ? ' because ' + esc(why) : ''}.</p>` : ''}
+      <p>I hereby formally demand that you pay <b>${peso(amt)}</b> within <b>${days} day(s)</b> from your receipt of this letter. You may pay through your loan page (the QR link of your loan) or directly to me. Late fees continue to be added for each late payment until it is paid.</p>
+      <p>If you do not pay within this period, I will bring this matter to the Barangay for conciliation and, if needed, file a small claims case to collect the full amount, including interest, late fees, and costs, using your signed agreement, your ID, and the loan records as evidence.</p>
+      <p>I hope we can settle this without going further. Please contact me right away.</p>
+      <div class="dv-sigs" style="grid-template-columns:1fr 1fr;margin-top:26px">
+        <div class="dv-sig"><div class="dv-line"></div><b>${esc(gName)}</b><span>Guarantor${phone ? ' · ' + esc(phone) : ''}</span></div>
+        <div class="dv-sig"><div class="dv-line"></div><b>Received by: ${esc(l.Borrower)}</b><span>Date: ____________________</span></div>
+      </div>
+    </div>
+    <div class="dv-foot">This demand is made by the guarantor in their own name. ${esc(s.ClubName)} is not a party to the collection, as stated in the signed agreements.</div>` });
 }
 
 /* =================================================================
@@ -1288,7 +1450,7 @@ function vRules() {
   const s = D().settings;
   return `<div class="page-h"><h2>Mission & rules 📜</h2>${isAdmin() ? `<button class="btn" onclick="go('settings')">✏️ Edit in Settings</button>` : ''}</div>
     ${missionHTML()}
-    <div class="card"><h3>📜 Club rules</h3><div class="rules">${esc(s.RulesText)}</div></div>
+    <div class="card"><div class="between" style="margin-bottom:10px"><h3 style="margin:0">📜 Club rules</h3>${docBtn('docRules()', 'Official copy / print')}</div><div class="rules">${esc(s.RulesText)}</div></div>
     <div class="card"><h3>📌 Quick facts</h3><div class="kv">
       <div>Club year<b>${fdate(s.YearStart)} – ${fdate(s.YearEnd)}</b></div><div>Minimum deposit<b>${pesoS(s.MinDeposit)}</b></div><div>Reserved budget<b>🔒 ${pesoS(s.ReserveFund)}</b></div>
       <div>Fund Custodian<b>${esc(s.FundCustodian || '—')}</b></div><div>Loan interest<b>${s.DefaultRatePct}% / month</b></div><div>Late fee<b>${pesoS(s.LateFeeAmount)} every ${s.LateFeeDays} days</b></div><div>Max members<b>${s.MaxMembers}</b></div></div></div>`;
@@ -1397,7 +1559,8 @@ function vSettings() {
         <div class="grid2"><label>Minimum deposit (₱)<input id="stMin" type="number" value="${s.MinDeposit}"></label><label>Reserved budget (₱)<input id="stRes" type="number" value="${s.ReserveFund}"></label></div>
         <div class="grid2"><label>Max members<input id="stMax" type="number" value="${s.MaxMembers}"></label><label>Loan interest (% / month)<input id="stRate" type="number" step="0.01" value="${s.DefaultRatePct}"></label></div>
         <div class="grid2"><label>Late fee (₱)<input id="stLF" type="number" step="0.01" value="${s.LateFeeAmount}"></label><label>Charged every (days)<input id="stLD" type="number" value="${s.LateFeeDays}"></label></div>
-        <button class="btn pri" onclick="act('saveSettings',{settings:{ClubName:val('stName'),AdminName:val('stAdm'),AdminEmail:val('stAE'),AppUrl:val('stAU'),FundCustodian:val('stFC'),ReminderDays:val('stRD'),PaymentInfo:val('stPI'),YearStart:val('stYS'),YearEnd:val('stYE'),MinDeposit:val('stMin'),ReserveFund:val('stRes'),MaxMembers:val('stMax'),DefaultRatePct:val('stRate'),LateFeeAmount:val('stLF'),LateFeeDays:val('stLD')}},'Settings saved ✨')">Save settings</button>
+        <label>Outside borrowers must reply to their guarantor within (days)<input id="stRY" type="number" min="1" max="30" value="${s.ReplyDays || 3}"></label>
+        <button class="btn pri" onclick="act('saveSettings',{settings:{ClubName:val('stName'),AdminName:val('stAdm'),AdminEmail:val('stAE'),AppUrl:val('stAU'),FundCustodian:val('stFC'),ReminderDays:val('stRD'),PaymentInfo:val('stPI'),YearStart:val('stYS'),YearEnd:val('stYE'),MinDeposit:val('stMin'),ReserveFund:val('stRes'),MaxMembers:val('stMax'),DefaultRatePct:val('stRate'),LateFeeAmount:val('stLF'),LateFeeDays:val('stLD'),ReplyDays:val('stRY')}},'Settings saved ✨')">Save settings</button>
       </div></div>
       <div>
         ${channelsCard()}
@@ -1530,9 +1693,18 @@ function portalSignHTML(info) {
       <label>Full name (exactly as on your ID)<input id="obN" value="${esc(info.BorrowerName)}"></label>
       <div class="grid2"><label>Mobile number<input id="obC" value="${esc(info.BorrowerContact || '')}" inputmode="tel"></label><label>Email (optional)<input id="obE" type="email" placeholder="To get your certificate"></label></div>
       <div class="grid2"><label>ID type<select id="obT"><option value="">— select —</option>${['Philippine National ID (PhilSys)', "Driver's License", 'Passport', 'UMID', 'SSS ID', 'PRC ID', 'Postal ID', "Voter's ID", 'Other government ID'].map(o => `<option>${o}</option>`).join('')}</select></label><label>Home address<input id="obA"></label></div>
+      <label>Workplace or source of income<input id="obW" placeholder="Company / business / job (write None if none)"></label>
       <label>Photo of your ID (must show your signature)<input id="obI" type="file" accept="image/*" capture="environment"></label>
+      <label>Selfie holding your ID next to your face<input id="obS" type="file" accept="image/*" capture="user"></label>
+      <div class="hint">🤳 Hold your ID beside your face. Make sure both your face and the ID are clear.</div>
+      <div class="card" style="margin:0;background:var(--cream);box-shadow:none;border:1px solid var(--line)">
+        <div class="small" style="font-weight:800;margin-bottom:4px">📇 Two references</div>
+        <div class="hint" style="margin:0 0 10px">A relative and a friend, for example. Ask them first if they agree to be listed. Your guarantor may contact them only to ask how to reach you, and won't tell them about this loan.</div>
+        ${[1, 2].map(k => `<div class="small" style="font-weight:700;margin:${k === 2 ? '12px' : '0'} 0 6px">Reference ${k}</div><div class="grid2"><label>Full name<input id="obR${k}n"></label><label>Relationship<input id="obR${k}r" placeholder="${k === 1 ? 'e.g. Sister' : 'e.g. Friend'}"></label></div><label style="margin-top:8px">Mobile number<input id="obR${k}p" inputmode="tel"></label>`).join('')}
+      </div>
       <div><div class="small" style="font-weight:800;margin-bottom:6px">📝 Borrower Agreement</div><div class="legal">${esc(info.AgreementText)}</div></div>
-      <label class="check"><input type="checkbox" id="obAg"> I have read and I agree to the borrower agreement. The ID I am submitting is mine.</label>
+      <div>${docBtn('docPortal()')}</div>${gateHint('obAg')}
+      <label class="check"><input type="checkbox" id="obAg" disabled> I have read and I agree to the borrower agreement. The ID and selfie I am submitting are mine.</label>
       ${sigHTML('ob', { label: 'Your signature', placeholder: 'Sign exactly like on your ID ✍️', hint: 'Your signature must match the one on your ID.' })}
       <button class="btn pri block" onclick="submitOutside()">Sign & submit</button>
     </div></div></div>`;
@@ -1541,8 +1713,9 @@ async function submitOutside() {
   try {
     const sig = sigGet('ob');
     const idImage = await fileField('obI');
+    const selfie = await fileField('obS');
     setBusy(true);
-    const info = await api('signSubmit', { token: S.portalToken, form: { Name: val('obN'), Contact: val('obC'), Email: val('obE'), IDType: val('obT'), Address: val('obA'), idImage, agree: $('obAg').checked, sig, device: device() } });
+    const info = await api('signSubmit', { token: S.portalToken, form: { Name: val('obN'), Contact: val('obC'), Email: val('obE'), IDType: val('obT'), Address: val('obA'), Workplace: val('obW'), Ref1Name: val('obR1n'), Ref1Rel: val('obR1r'), Ref1Phone: val('obR1p'), Ref2Name: val('obR2n'), Ref2Rel: val('obR2r'), Ref2Phone: val('obR2p'), idImage, selfie, agree: $('obAg').checked, sig, device: device() } });
     S.justSigned = true;
     portalPage(info);
     window.scrollTo(0, 0);
