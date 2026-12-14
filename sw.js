@@ -1,6 +1,6 @@
 /* Little Fortune Club — service worker (install + phone notifications) */
 const API = new URL(self.location).searchParams.get('api') || '';
-const CACHE = 'lfc-v4';
+const CACHE = 'lfc-v5';
 const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './bg-deposit.jpg', './bg-loan.jpg', './bg-payment.jpg', './bg-payout.jpg', './logo-official.jpg', './logo-watermark.png', './logo-gold.png'];
 
 self.addEventListener('install', e => {
@@ -11,17 +11,23 @@ self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
-// App files: network first, fall back to cache when offline. API calls are never cached.
+// App files: try the network, but if it takes more than 4 seconds (slow signal), open the saved copy
+// so the app never hangs on the splash screen. API calls are never cached.
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
-  e.respondWith(
-    fetch(req).then(res => {
-      const copy = res.clone();
-      caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {});
+  e.respondWith((async () => {
+    const cached = await caches.match(req, { ignoreSearch: req.mode === 'navigate' });
+    const net = fetch(req).then(res => {
+      if (res && res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {}); }
       return res;
-    }).catch(() => caches.match(req).then(r => r || caches.match('./index.html')))
-  );
+    });
+    if (!cached) {
+      try { return await net; } catch (err) { return (await caches.match('./index.html')) || Response.error(); }
+    }
+    const timeout = new Promise(r => setTimeout(() => r(null), 4000));
+    try { return (await Promise.race([net, timeout])) || cached; } catch (err) { return cached; }
+  })());
 });
 
 // Push arrives without data; ask the server what the latest update is, then show it.
