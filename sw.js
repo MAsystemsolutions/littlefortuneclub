@@ -1,7 +1,7 @@
 /* Little Fortune Club — service worker (install + phone notifications) */
 const API = new URL(self.location).searchParams.get('api') || '';
-const CACHE = 'lfc-v3';
-const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './bg-deposit.jpg', './bg-loan.jpg', './bg-payment.jpg', './bg-payout.jpg'];
+const CACHE = 'lfc-v4';
+const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './bg-deposit.jpg', './bg-loan.jpg', './bg-payment.jpg', './bg-payout.jpg', './logo-official.jpg', './logo-watermark.png', './logo-gold.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL).catch(() => {})).then(() => self.skipWaiting()));
