@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Fortune Club">
+<meta name="apple-mobile-web-app-title" content="Little Fortune Club">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -74,7 +74,7 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--em)}
 /* shell */
 header.top{background:var(--em);color:#fff;padding:12px 18px;padding-top:calc(12px + env(safe-area-inset-top,0px));display:flex;align-items:center;justify-content:space-between;gap:10px;position:sticky;top:0;z-index:20}
 .brand{display:flex;align-items:center;gap:10px;min-width:0}
-.brand-name{font-family:'Fraunces',serif;font-weight:700;font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brand-name{font-family:'Fraunces',serif;font-weight:700;font-size:18px;line-height:1.15;white-space:normal}
 .brand-sub{font-size:11.5px;opacity:.75}
 .icon-btn{position:relative;border:0;background:rgba(255,255,255,.12);color:#fff;width:40px;height:40px;border-radius:12px;font-size:18px;cursor:pointer;display:grid;place-items:center}
 .dot{position:absolute;top:-4px;right:-4px;background:var(--gold2);color:#3b2d00;font-size:11px;font-weight:800;border-radius:99px;min-width:19px;height:19px;display:grid;place-items:center;padding:0 5px}
@@ -90,8 +90,9 @@ main.wrap{max-width:1120px;margin:0 auto;padding:20px 16px 90px}
 /* cards */
 .card{background:#fff;border-radius:var(--r);box-shadow:var(--sh);padding:18px;margin-bottom:16px}
 .card h3{font-size:15.5px;margin-bottom:12px;display:flex;align-items:center;gap:8px}
-.hero{background:linear-gradient(135deg,var(--em) 0%,#1d6b57 100%);color:#fff;border-radius:24px;padding:22px;margin-bottom:16px;position:relative;overflow:hidden}
-.hero::after{content:'✦';position:absolute;right:22px;top:12px;font-size:46px;color:rgba(226,191,82,.35)}
+.hero{background:radial-gradient(600px 260px at 100% 0%,rgba(226,191,82,.18),transparent 60%),linear-gradient(135deg,#0c3129 0%,var(--em) 45%,#1b6553 100%);color:#fff;border-radius:24px;padding:24px;margin-bottom:16px;position:relative;overflow:hidden;box-shadow:0 14px 34px rgba(15,61,51,.22)}
+.hero::before{content:'';position:absolute;inset:7px;border:1px solid rgba(226,191,82,.35);border-radius:19px;pointer-events:none}
+.hero::after{content:'✦';position:absolute;right:24px;top:14px;font-size:40px;color:rgba(226,191,82,.45)}
 .hero .lbl{font-size:12.5px;opacity:.8;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
 .hero .big{font-family:'Fraunces',serif;font-size:38px;font-weight:700;margin:2px 0 14px}
 .hero-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
@@ -100,11 +101,21 @@ main.wrap{max-width:1120px;margin:0 auto;padding:20px 16px 90px}
 .hero-grid span{font-size:11.5px;opacity:.8}
 .hero .btn:not(.gold){color:var(--ink)}
 .stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;margin-bottom:16px}
-.stat{background:#fff;border-radius:var(--r);box-shadow:var(--sh);padding:15px 16px;position:relative}
-.stat .l{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+.stat{background:#fff;border-radius:var(--r);box-shadow:var(--sh);padding:15px 16px 15px 18px;position:relative;border:1px solid #f0ebdf;overflow:hidden}
+.stat::before{content:'';position:absolute;left:0;top:14px;bottom:14px;width:3px;border-radius:0 3px 3px 0;background:linear-gradient(var(--gold2),var(--gold))}
+.stat .l{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.03em;padding-right:24px}
 .stat .v{font-size:22px;font-weight:800;margin:3px 0 1px;font-family:'Fraunces',serif}
 .stat .s{font-size:12px;color:var(--muted)}
-.stat .ic{position:absolute;right:14px;top:12px;font-size:20px}
+.stat .ic{position:absolute;right:14px;top:12px;font-size:17px;opacity:.55;filter:saturate(.7)}
+.greet{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;margin:2px 2px 14px;flex-wrap:wrap}
+.greet h2{font-family:'Fraunces',serif;font-size:26px;color:var(--em);font-weight:700}
+.greet .d{font-size:12.5px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase;font-weight:700}
+.mv{position:relative;background:#fffdf8;border:1px solid #ece3cc;border-radius:22px;padding:22px 24px;margin-bottom:16px;display:grid;grid-template-columns:1fr auto 1fr;gap:22px;align-items:center;box-shadow:0 1px 2px rgba(15,61,51,.04)}
+.mv::before{content:'';position:absolute;left:24px;right:24px;top:0;height:3px;border-radius:0 0 3px 3px;background:linear-gradient(90deg,transparent,var(--gold2),transparent)}
+.mv-k{font-size:11px;font-weight:800;letter-spacing:.2em;text-transform:uppercase;color:var(--gold);margin-bottom:6px}
+.mv-t{font-family:'Fraunces',Georgia,serif;font-style:italic;font-size:16.5px;line-height:1.55;color:var(--em);margin:0}
+.mv-div{display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--gold2);align-self:stretch;justify-content:center}
+.mv-div::before,.mv-div::after{content:'';width:1px;flex:1;background:linear-gradient(transparent,#e4d6ad,transparent)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 
 /* tables & lists */
@@ -208,6 +219,16 @@ td.n,th.n{text-align:right;white-space:nowrap}
   .modal{padding:0;align-items:flex-end}
   .mcard{max-height:94vh;border-radius:22px 22px 0 0}
   .stats{grid-template-columns:1fr 1fr;gap:10px}
+  header.top{gap:8px}
+  .brand{gap:8px}
+  .brand-name{font-size:16px}
+  .brand-sub{font-size:11px;line-height:1.3}
+  .icon-btn{width:34px;height:34px;border-radius:10px;font-size:15px}
+  header.top .row{gap:6px}
+  .mv{grid-template-columns:1fr;gap:14px;padding:20px}
+  .mv-div{flex-direction:row;align-self:auto}
+  .mv-div::before,.mv-div::after{width:auto;height:1px;flex:1;background:linear-gradient(90deg,transparent,#e4d6ad,transparent)}
+  .greet h2{font-size:22px}
   .stat{padding:13px}
   .stat .ic{font-size:16px;right:10px;top:10px}
   .chat{height:calc(100vh - 200px)}
@@ -646,7 +667,10 @@ function vHome() {
         ${stat('⚠️', 'Late loans', t.lateLoans, t.lateLoans ? 'Needs follow-up' : 'All good')}
       </div>`;
   }
+  const hr = new Date().getHours(), part = hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
+  const who = isAdmin() ? (d.admin ? d.admin.Name : 'Admin') : ((me() || {}).Name || '');
   return `
+    <div class="greet"><h2>${part}, ${esc(String(who).split(' ')[0])} ✨</h2><div class="d">${new Date().toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</div></div>
     <div class="hero">
       <div class="lbl">Total club fund</div>
       <div class="big">${peso(t.totalFund)}</div>
@@ -657,6 +681,11 @@ function vHome() {
         <div><b>${peso(t.lendable)}</b><span>Available to lend</span></div>
       </div>
     </div>
+    ${s.MissionText || s.VisionText ? `<div class="mv">
+      <div><div class="mv-k">Our Mission</div><p class="mv-t">${esc(s.MissionText || '')}</p></div>
+      <div class="mv-div">✦</div>
+      <div><div class="mv-k">Our Vision</div><p class="mv-t">${esc(s.VisionText || '')}</p></div>
+    </div>` : ''}
     ${mine}
     <div class="two">
       <div class="card"><h3>⚠️ Late & unpaid loans</h3>${late.length ? `<div class="list">${late.map(l => `<div class="item click" onclick="openLoan('${l.LoanID}')"><div><div class="t">${esc(l.Borrower)}</div><div class="m">${l.calc.daysLate} days late · due ${fdate(l.DueDate)}${l.GuarantorName ? ' · guarantor ' + esc(l.GuarantorName) : ''}</div></div><div class="right"><b>${peso(l.calc.balance)}</b><br>${pill('Late')}</div></div>`).join('')}</div>` : `<div class="empty"><span class="e">🌸</span>No late loans. Everyone's on time!</div>`}</div>
