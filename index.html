@@ -468,7 +468,14 @@ function sigGet(key) {
   if (!p || p.strokes < 1) throw new Error('Please draw your signature.');
   return { data: p.c.toDataURL('image/png') };
 }
-function initPads() { Object.keys(pads).forEach(k => delete pads[k]); document.querySelectorAll('.sigwrap canvas').forEach(c => { const k = c.id.slice(2); if (!$('sd_' + k).classList.contains('hidden')) sigInit(k); }); }
+function initPads() {
+  document.querySelectorAll('.sigwrap canvas').forEach(c => {
+    const k = c.id.slice(2);
+    if (pads[k] && pads[k].c === c) return;            // already set up
+    if (!$('sd_' + k) || $('sd_' + k).classList.contains('hidden')) return;
+    sigInit(k);
+  });
+}
 
 /* ---------------- phone-friendly tables ---------------- */
 function labelTables() {
@@ -535,6 +542,7 @@ function render() {
   const nav = navItems();
   if (!nav.some(n => n[0] === S.tab)) S.tab = 'home';
   app.innerHTML = shell((views[S.tab] || vHome)());
+  if (app.querySelector('.sigwrap canvas')) setTimeout(initPads, 60);
   if (S.tab === 'chat') afterChat();
 }
 
