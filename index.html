@@ -481,6 +481,7 @@ function openModal(title, body, foot, bg) {
   m.innerHTML = `<div class="mhead"><h3>${title}</h3><button class="x" onclick="closeModal()">×</button></div><div class="mbody">${body}</div>${foot ? `<div class="mfoot">${foot}</div>` : ''}`;
   $('modal').classList.remove('hidden');
   m.scrollTop = 0;
+  if ($('lnCalc')) lcalc();
   setTimeout(initPads, 60);
 }
 function closeModal() { $('modal').classList.add('hidden'); $('mcard').innerHTML = ''; }
@@ -762,10 +763,12 @@ function reviewPayment(id) {
   const p = D().payments.find(v => v.PaymentID === id);
   const l = D().loans.find(v => v.LoanID === p.LoanID) || { calc: {} };
   openModal('Confirm loan payment', `
-    <div class="kv"><div>Borrower<b>${esc(p.Borrower)}</b></div><div>Paid by<b>${esc(p.SubmittedByName)}</b></div><div>Amount<b>${peso(p.Amount)}</b></div><div>Date paid<b>${fdate(p.PayDate)}</b></div><div>Reference<b>${esc(p.RefNo || '—')}</b></div><div>Loan balance now<b>${peso(l.calc.balance)}</b></div></div>
+    <div class="kv"><div>Borrower<b>${esc(p.Borrower)}</b></div><div>Paid by<b>${esc(p.SubmittedByName)}</b></div><div>Amount<b>${peso(p.Amount)}</b></div><div>Date paid (entered)<b>${fdate(p.PayDate)}</b></div><div>Reference<b>${esc(p.RefNo || '—')}</b></div><div>Loan balance now<b>${peso(l.calc.balance)}</b></div></div>
     ${p.ReceiptFileID ? `<div class="attach" id="rcpt">${fileBtn(p.ReceiptFileID, '🧾 View receipt', 'rcpt')}</div>` : '<div class="note n-warn">No receipt uploaded.</div>'}
+    <label style="margin-top:12px">Date paid (check it against the receipt)<input id="rpD" type="date" value="${p.PayDate}" max="${today()}"></label>
+    <div class="hint">If the receipt shows a different date, fix it here before confirming. Late fees are based on this date.</div>
     <div style="margin-top:14px">${adminSig()}</div>`,
-    `${rejectBtn('payment', id)}<button class="btn pri" onclick="doConfirm('confirmPayment','${id}','Payment confirmed ✅')">Confirm & countersign</button>`, 'payment');
+    `${rejectBtn('payment', id)}<button class="btn pri" onclick="try{act('confirmPayment',{id:'${id}',payDate:val('rpD'),sig:sigGet('adm'),device:device()},'Payment confirmed ✅')}catch(e){toast(e.message,true)}">Confirm & countersign</button>`, 'payment');
   if (p.ReceiptFileID) setTimeout(() => showFile(p.ReceiptFileID, 'rcpt'), 100);
 }
 function reviewMember(id) {
@@ -796,11 +799,13 @@ function reviewLoan(id) {
   apCalc(l.Amount);
   if (l.IDFileID) setTimeout(() => showFile(l.IDFileID, 'lid'), 100);
 }
+function maxTerm(rel) { const ye = D().settings.YearEnd; let n = 0; while (n < 24 && addMonths(rel, n + 1) <= ye) n++; return n; }
 function apCalc(P) {
   const r = Number(val('apR')) || 0, n = Math.max(1, Math.round(Number(val('apN')) || 1)), rel = (val('apRel') || today()).slice(0, 10);
+  const mx = maxTerm(rel);
   const i = r2(P * r / 100 * n);
   const per = r2((P + i) / n), last = r2(P + i - per * (n - 1));
-  $('apCalc').innerHTML = `<div>Interest <b>${peso(i)}</b></div><div>Total to pay <b>${peso(P + i)}</b></div><div>Monthly payment <b>${peso(per)}${n > 1 && last !== per ? ` (last: ${peso(last)})` : ''}</b></div><div>Months <b>${n}</b></div><div>First payment due <b>${fdate(addMonths(rel, 1))}</b></div><div>Last payment due <b>${fdate(addMonths(rel, n))}</b></div>`;
+  $('apCalc').innerHTML = `<div>Interest <b>${peso(i)}</b></div><div>Total to pay <b>${peso(P + i)}</b></div><div>Monthly payment <b>${peso(per)}${n > 1 && last !== per ? ` (last: ${peso(last)})` : ''}</b></div><div>Months <b>${n}</b></div><div>First payment due <b>${fdate(addMonths(rel, 1))}</b></div><div>Last payment due <b>${fdate(addMonths(rel, n))}</b></div>${n > mx ? `<div style="grid-column:1/-1;color:var(--red)">⚠️ Too long. Released on ${fdate(rel)}, the loan can be up to ${mx} month(s) so it's fully paid by ${fdate(D().settings.YearEnd)}.</div>` : ''}`;
 }
 async function approveLoan(id) {
   try { act('approveLoan', { id, RatePct: val('apR'), TermMonths: val('apN'), ReleasedAt: val('apRel'), ReleaseDate: val('apRel').slice(0, 10), sig: sigGet('adm'), device: device() }, 'Loan approved & released 💸'); }
@@ -906,7 +911,7 @@ function myPayItem(p) {
     <div class="row" style="justify-content:flex-end">${editable ? `<button class="btn sm" onclick="openPayment('${p.LoanID}','${p.PaymentID}')">✏️ Edit</button><button class="btn sm red" onclick="if(confirm('Cancel this payment?'))act('cancelPayment',{id:'${p.PaymentID}'},'Cancelled.')">Cancel</button>` : ''}${fileBtn(p.ReceiptFileID, '🧾')}${certBtn(p.doc)}</div></div>`;
 }
 function loanCalcHTML(P, r, n) { const i = r2(P * r / 100 * n), per = r2(n ? (P + i) / n : 0); return `<div>Interest (${r}%/mo) <b>${peso(i)}</b></div><div>Total to pay <b>${peso(P + i)}</b></div><div>Monthly payment <b>${peso(per)} × ${n}</b></div><div>Paid every month on <b>the day you receive the money</b></div>`; }
-function lcalc() { const P = Number(val('lnA')) || 0, n = Math.max(1, Math.round(Number(val('lnN')) || 1)); $('lnCalc').innerHTML = loanCalcHTML(P, Number(D().settings.DefaultRatePct), n); }
+function lcalc() { const P = Number(val('lnA')) || 0, mx = maxTerm(today()); let n = Math.max(1, Math.round(Number(val('lnN')) || 1)); if (mx >= 1 && n > mx) { n = mx; $('lnN').value = mx; } $('lnCalc').innerHTML = loanCalcHTML(P, Number(D().settings.DefaultRatePct), n) + `<div style="grid-column:1/-1" class="tiny muted">${mx >= 1 ? `Longest term right now is ${mx} month(s), so every loan is fully paid by ${fdate(D().settings.YearEnd)}.` : `<span style="color:var(--red)">No new loans: there's not enough time left to pay before ${fdate(D().settings.YearEnd)}.</span>`}</div>`; }
 
 function openApplyLoan() {
   const d = D(), s = d.settings, m = me();
@@ -914,7 +919,7 @@ function openApplyLoan() {
     <div class="note n-info" style="margin:0">Available to lend: <b>${peso(d.summary.totals.lendable)}</b>. You can borrow as many times as you like, as long as you sign the waiver each time.</div>
     <div class="grid2"><label>Amount<input id="lnA" type="number" min="1" step="1" inputmode="decimal" oninput="lcalc()"></label><label>Term (months)<input id="lnN" type="number" min="1" max="24" value="1" oninput="lcalc()"></label></div>
     <label>Purpose<input id="lnP" placeholder="e.g. tuition, business capital"></label>
-    <div class="calc" id="lnCalc">${loanCalcHTML(0, Number(s.DefaultRatePct), 1)}</div>
+    <div class="calc" id="lnCalc"></div>
     <div class="hint">The admin can adjust the rate or term when approving. A loan becomes LATE after the due date: ${pesoS(s.LateFeeAmount)} every ${s.LateFeeDays} days.</div>
     <div><div class="small" style="font-weight:800;margin-bottom:6px">📝 Loan Waiver</div><div class="legal">${esc(s.LoanWaiverText)}</div></div>
     <label class="check"><input type="checkbox" id="lnAg"> I have read and I agree to the loan waiver.</label>
@@ -933,7 +938,7 @@ function openOutsideLoan() {
     <div class="grid2"><label>Borrower mobile no.<input id="olC" inputmode="tel"></label><label>Borrower email (optional)<input id="olE" type="email" placeholder="For their certificate"></label></div>
     <div class="grid2"><label>Amount<input id="lnA" type="number" min="1" step="1" oninput="lcalc()"></label><label>Term (months)<input id="lnN" type="number" min="1" max="24" value="1" oninput="lcalc()"></label></div>
     <label>Purpose<input id="olP"></label>
-    <div class="calc" id="lnCalc">${loanCalcHTML(0, Number(s.DefaultRatePct), 1)}</div>
+    <div class="calc" id="lnCalc"></div>
     <div><div class="small" style="font-weight:800;margin-bottom:6px">🛡 Guarantor Undertaking</div><div class="legal">${esc(s.GuarantorText)}</div></div>
     <label class="check"><input type="checkbox" id="olAg"> I agree to be the guarantor and to pay if the borrower doesn't.</label>
     ${sigHTML('gu', { allowSaved: !!m.SigFileID, label: 'Guarantor signature (you)' })}
@@ -1051,7 +1056,7 @@ function openPayment(loanId, payId) {
   openModal(p ? 'Edit payment' : 'Loan payment 💚', `<div class="stack">
     ${p && p.Status === 'Rejected' ? `<div class="note n-red" style="margin:0">↩️ Returned: ${esc(p.RejectReason)}</div>` : ''}
     ${adm ? '' : payBoxHTML('Send your loan payment here')}
-    <div class="calc"><div>Borrower <b>${esc(l.Borrower)}</b></div><div>Amount due now <b>${peso(l.calc.toPay)}</b></div><div>Next due <b>${fdate(l.calc.nextDue || l.DueDate)}</b></div><div>Remaining balance <b>${peso(l.calc.balance)}</b></div>${l.calc.penalty ? `<div>Late fees so far <b>${peso(l.calc.penalty)}</b></div>` : ''}</div>
+    <div class="calc"><div>Borrower <b>${esc(l.Borrower)}</b></div><div>Amount due now <b>${peso(l.calc.toPay)}</b></div><div>Next due <b>${fdate(l.calc.nextDue || l.DueDate)}</b></div><div>Remaining balance <b>${peso(l.calc.balance)}</b></div>${l.calc.penalty ? `<div>Late fees so far <b>${peso(l.calc.penalty)}</b></div>` : ''}</div><div class="hint">You can pay early, on or before the due date, but only up to the amount due now. Paying off the full balance ahead of schedule isn't allowed.</div>
     <div class="grid2"><label>Amount<input id="pyA" type="number" min="1" step="0.01" inputmode="decimal" value="${p ? p.Amount : (l.calc.toPay || l.calc.balance)}"></label><label>Date paid<input id="pyD" type="date" max="${today()}" value="${p ? p.PayDate : today()}"></label></div>
     <label>Reference no.<input id="pyR" value="${esc(p ? p.RefNo : '')}" placeholder="Optional"></label>
     <label>Receipt / screenshot ${p && p.ReceiptFileID ? '(leave empty to keep)' : ''}<input id="pyF" type="file" accept="image/*,application/pdf"></label>
@@ -1173,12 +1178,36 @@ function openEditMember(id) {
 /* =================================================================
    DIVIDENDS
    ================================================================= */
+function yearEndChecklist() {
+  const d = D(), s = d.settings, ended = today() >= s.YearEnd;
+  const open = d.loans.filter(l => l.Status === 'Active' && l.calc.status !== 'Paid');
+  const apps = d.loans.filter(l => l.Status === 'For Approval' || l.Status === 'Awaiting Borrower');
+  const dep = d.deposits.filter(x => x.Status === 'Pending');
+  const pay = d.payments.filter(x => x.Status === 'Pending');
+  const rel = d.releases.filter(x => x.Type !== 'Year-End Payout' && (x.Status === 'Awaiting Admin' || x.Status === 'Awaiting Member'));
+  const mem = d.members.filter(m => m.Status === 'For Approval');
+  const done = d.releases.filter(x => x.Type === 'Year-End Payout');
+  const items = [
+    [ended, `Club year has ended (${fdate(s.YearEnd)})`, ended ? '' : 'Payouts open on ' + fdate(s.YearEnd)],
+    [!open.length, 'All loans fully paid', open.map(l => esc(l.Borrower) + ' · ' + peso(l.calc.balance) + (l.calc.status === 'Late' ? ' (LATE)' : '')).join(', ')],
+    [!apps.length, 'No loan applications still open', apps.length ? apps.length + ' waiting: approve, reject or cancel them' : ''],
+    [!dep.length, 'All deposits confirmed', dep.length ? dep.length + ' waiting in Approvals' : ''],
+    [!pay.length, 'All loan payments confirmed', pay.length ? pay.length + ' waiting in Approvals' : ''],
+    [!rel.length, 'All exit / release requests finished', rel.length ? rel.length + ' not finished' : ''],
+    [!mem.length, 'No membership forms waiting', mem.length ? mem.length + ' waiting in Approvals' : '']
+  ];
+  const ok = items.every(x => x[0]), others = items.slice(1).every(x => x[0]);
+  return `<div class="card"><h3>✅ Year-end checklist</h3><p class="small muted" style="margin-top:0">Everything should be ticked before you prepare the payouts, so every member's savings and dividend are final.</p>
+    <div class="srows">${items.map(([good, t, note]) => `<div class="srow" style="grid-template-columns:34px 1fr"><span class="no ${good ? 'ok' : 'bad'}">${good ? '✓' : '!'}</span><div><b>${t}</b>${note ? `<div class="sub">${note}</div>` : ''}</div></div>`).join('')}</div>
+    <div class="row" style="margin-top:12px">${done.length ? `<span class="pill p-green">🎁 ${done.length} payout(s) prepared. Sign them in Approvals.</span>` : ''}
+      <button class="btn gold" ${ended ? '' : 'disabled'} onclick="${ok ? `if(confirm('Prepare year-end payouts for all active members?'))act('prepareYearEnd',{},'Payouts prepared. Sign them in Approvals.')` : `if(confirm('The checklist is not complete. Unpaid loans will NOT be counted in the dividend. Prepare payouts anyway?'))act('prepareYearEnd',{force:true},'Payouts prepared. Sign them in Approvals.')`}">🎁 Prepare year-end payouts${ended && !others ? ' anyway' : ''}</button></div></div>`;
+}
 function vDividends() {
   const d = D(), t = d.summary.totals, s = d.settings;
   const list = d.members.filter(m => m.Status === 'Active').sort((a, b) => (b.calc.dividend || 0) - (a.calc.dividend || 0));
   const sum = k => list.reduce((a, m) => a + (m.calc[k] || 0), 0);
   const ended = today() >= s.YearEnd;
-  return `<div class="page-h"><h2>Dividends 🍀</h2>${isAdmin() ? `<button class="btn gold" onclick="if(confirm('Prepare year-end payouts for all active members?'))act('prepareYearEnd',{},'Payouts prepared. Sign them in Approvals.')" ${ended ? '' : 'disabled title="Available on ' + fdate(s.YearEnd) + '"'}>🎁 Prepare year-end payouts</button>` : ''}</div>
+  return `<div class="page-h"><h2>Dividends 🍀</h2></div>${isAdmin() ? yearEndChecklist() : ''}
     <div class="stats">${stat('🍀', 'Earned so far', peso(t.earned), 'Interest + late fees + other income − expenses')}${stat('🔮', 'Projected', peso(t.projectedEarned), '+ ' + peso(t.outstandingInterest) + ' interest still to collect')}${stat('📅', 'Payout day', fdate(s.YearEnd), ended ? 'Club year has ended' : 'Savings + dividend')}</div>
     <div class="card"><h3>Everyone's share</h3><div class="tbl"><table><thead><tr><th>Member</th><th class="n">Savings</th><th class="n">Dividend so far</th><th class="n">Projected dividend</th><th class="n">Payout so far</th></tr></thead><tbody>
       ${list.map(m => `<tr ${m.MemberID === d.me ? 'style="background:#fffbea"' : ''}><td><b>${esc(m.Name)}</b>${m.MemberID === d.me ? ' <span class="pill p-gold">You</span>' : ''}</td><td class="n">${peso(m.calc.balance)}</td><td class="n">${peso(m.calc.dividend)}</td><td class="n">${peso(m.calc.projected)}</td><td class="n"><b>${peso((m.calc.balance || 0) + (m.calc.dividend || 0))}</b></td></tr>`).join('') || '<tr><td colspan="5" class="empty">No active members.</td></tr>'}
@@ -1187,7 +1216,11 @@ function vDividends() {
       <li>Every time the club earns (loan interest, late fees, other income), that earning is split based on how much each member had <b>saved on that day</b>.</li>
       <li>So if you joined in April, you don't share in what the club earned in January to March, even if you deposit a big amount later.</li>
       <li>Members who leave before ${fdate(s.YearEnd)} get their savings back but <b>no dividend</b>. Their share goes to the members who stay.</li>
-      <li>"Projected" assumes all open loans get paid in full.</li></ul></div>`;
+      <li>"Projected" assumes all open loans get paid in full.</li></ul>
+      <h3 style="font-size:15px;margin:18px 0 6px">📘 Example</h3>
+      <p class="small muted" style="margin:0 0 10px">Ana and Joseph both join in January. To keep it simple, they are the only two members, and the club earns ₱1,000 in June and ₱1,000 in October.</p>
+      <div style="border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff"><div style="display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:8px;padding:9px 12px;border-bottom:1px solid var(--line);font-size:13.5px;font-weight:800;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em"><span></span><span style="text-align:right">Ana</span><span style="text-align:right">Joseph</span></div><div style="display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:8px;padding:9px 12px;border-bottom:1px solid var(--line);font-size:13.5px;"><span>Deposits</span><span style="text-align:right">₱1,000 every month from Jan</span><span style="text-align:right">₱300 every month from Jan + ₱10,000 in Aug</span></div><div style="display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:8px;padding:9px 12px;border-bottom:1px solid var(--line);font-size:13.5px;"><span>Saved in June</span><span style="text-align:right">₱6,000</span><span style="text-align:right">₱1,800</span></div><div style="display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:8px;padding:9px 12px;border-bottom:1px solid var(--line);font-size:13.5px;font-weight:800"><span>Share of June's ₱1,000</span><span style="text-align:right">₱769</span><span style="text-align:right">₱231</span></div><div style="display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:8px;padding:9px 12px;border-bottom:1px solid var(--line);font-size:13.5px;"><span>Saved in October</span><span style="text-align:right">₱10,000</span><span style="text-align:right">₱13,000</span></div><div style="display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:8px;padding:9px 12px;border-bottom:1px solid var(--line);font-size:13.5px;font-weight:800"><span>Share of October's ₱1,000</span><span style="text-align:right">₱435</span><span style="text-align:right">₱565</span></div><div style="display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:8px;padding:9px 12px;border-bottom:1px solid var(--line);font-size:13.5px;font-weight:800;background:#f6f0e2"><span>Total dividend</span><span style="text-align:right">₱1,204</span><span style="text-align:right">₱796</span></div></div>
+      <p class="small" style="margin:10px 0 0">Joseph has more saved by the end, but Ana gets the bigger dividend because her money was in the fund working longer. A big deposit late in the year only earns from the day it arrives.</p></div>`;
 }
 
 /* =================================================================
@@ -1553,7 +1586,7 @@ function openPortalPay(payId) {
     ${x && x.Status === 'Rejected' ? `<div class="note n-red" style="margin:0">↩️ Returned: ${esc(x.RejectReason)}</div>` : ''}
     ${payBoxHTML('Send your payment here')}
     ${p.PaymentInfo ? `<div class="note n-gold" style="margin:0">💳 ${esc(p.PaymentInfo)}</div>` : ''}
-    <div class="calc"><div>Amount due now <b>${peso(c.toPay)}</b></div><div>Next due <b>${fdate(c.nextDue || p.DueDate)}</b></div><div>Remaining balance <b>${peso(c.balance)}</b></div></div>
+    <div class="calc"><div>Amount due now <b>${peso(c.toPay)}</b></div><div>Next due <b>${fdate(c.nextDue || p.DueDate)}</b></div><div>Remaining balance <b>${peso(c.balance)}</b></div></div><div class="hint">You can pay early, on or before the due date, but only up to the amount due now. Paying off the full balance ahead of schedule isn't allowed.</div>
     <div class="grid2"><label>Amount paid<input id="ppA" type="number" min="1" step="0.01" inputmode="decimal" value="${x ? x.Amount : (c.toPay || c.balance || 0)}"></label><label>Date paid<input id="ppD" type="date" max="${p.today}" value="${x ? x.PayDate : p.today}"></label></div>
     <label>Reference no.<input id="ppR" value="${esc(x ? x.RefNo : '')}" placeholder="Optional"></label>
     <label>Receipt / screenshot ${x ? '(leave empty to keep the current one)' : ''}<input id="ppF" type="file" accept="image/*,application/pdf"></label>
