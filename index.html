@@ -1193,7 +1193,7 @@ function vRules() {
     <div class="card"><h3>📜 Club rules</h3><div class="rules">${esc(s.RulesText)}</div></div>
     <div class="card"><h3>📌 Quick facts</h3><div class="kv">
       <div>Club year<b>${fdate(s.YearStart)} – ${fdate(s.YearEnd)}</b></div><div>Minimum deposit<b>${pesoS(s.MinDeposit)}</b></div><div>Reserved budget<b>🔒 ${pesoS(s.ReserveFund)}</b></div>
-      <div>Loan interest<b>${s.DefaultRatePct}% / month</b></div><div>Late fee<b>${pesoS(s.LateFeeAmount)} every ${s.LateFeeDays} days</b></div><div>Max members<b>${s.MaxMembers}</b></div></div></div>`;
+      <div>Fund Custodian<b>${esc(s.FundCustodian || '—')}</b></div><div>Loan interest<b>${s.DefaultRatePct}% / month</b></div><div>Late fee<b>${pesoS(s.LateFeeAmount)} every ${s.LateFeeDays} days</b></div><div>Max members<b>${s.MaxMembers}</b></div></div></div>`;
 }
 
 /* =================================================================
@@ -1291,6 +1291,7 @@ function vSettings() {
     <div class="two">
       <div class="card"><h3>🏦 Club settings</h3><div class="stack">
         <div class="grid2"><label>Club name<input id="stName" value="${esc(s.ClubName)}"></label><label>Admin team name (used in emails)<input id="stAdm" value="${esc(s.AdminName)}"></label></div>
+        <label>Fund Custodian (handles the money; named in all agreements)<input id="stFC" value="${esc(s.FundCustodian || 'Mia Marie Briones')}"></label>
         <div class="grid2"><label>Reminder days before due<input id="stRD" value="${esc(s.ReminderDays || '3,1,0')}" placeholder="3,1,0"></label><label>&nbsp;<span class="hint">e.g. 3,1,0 means 3 days before, 1 day before, and on the due date</span></label></div>
         <label>How to pay (shown in reminders)<textarea id="stPI" style="min-height:70px" placeholder="e.g. GCash 0917 123 4567 (Mia B.) then upload your receipt in the app">${esc(s.PaymentInfo || '')}</textarea></label>
         <div class="grid2"><label>Admin email (gets alerts & replies)<input id="stAE" type="email" value="${esc(s.AdminEmail || '')}" placeholder="Leave empty to use your Google account"></label><label>App link (for emails)<input id="stAU" value="${esc(s.AppUrl || '')}"></label></div>
@@ -1298,7 +1299,7 @@ function vSettings() {
         <div class="grid2"><label>Minimum deposit (₱)<input id="stMin" type="number" value="${s.MinDeposit}"></label><label>Reserved budget (₱)<input id="stRes" type="number" value="${s.ReserveFund}"></label></div>
         <div class="grid2"><label>Max members<input id="stMax" type="number" value="${s.MaxMembers}"></label><label>Loan interest (% / month)<input id="stRate" type="number" step="0.01" value="${s.DefaultRatePct}"></label></div>
         <div class="grid2"><label>Late fee (₱)<input id="stLF" type="number" step="0.01" value="${s.LateFeeAmount}"></label><label>Charged every (days)<input id="stLD" type="number" value="${s.LateFeeDays}"></label></div>
-        <button class="btn pri" onclick="act('saveSettings',{settings:{ClubName:val('stName'),AdminName:val('stAdm'),AdminEmail:val('stAE'),AppUrl:val('stAU'),ReminderDays:val('stRD'),PaymentInfo:val('stPI'),YearStart:val('stYS'),YearEnd:val('stYE'),MinDeposit:val('stMin'),ReserveFund:val('stRes'),MaxMembers:val('stMax'),DefaultRatePct:val('stRate'),LateFeeAmount:val('stLF'),LateFeeDays:val('stLD')}},'Settings saved ✨')">Save settings</button>
+        <button class="btn pri" onclick="act('saveSettings',{settings:{ClubName:val('stName'),AdminName:val('stAdm'),AdminEmail:val('stAE'),AppUrl:val('stAU'),FundCustodian:val('stFC'),ReminderDays:val('stRD'),PaymentInfo:val('stPI'),YearStart:val('stYS'),YearEnd:val('stYE'),MinDeposit:val('stMin'),ReserveFund:val('stRes'),MaxMembers:val('stMax'),DefaultRatePct:val('stRate'),LateFeeAmount:val('stLF'),LateFeeDays:val('stLD')}},'Settings saved ✨')">Save settings</button>
       </div></div>
       <div>
         ${channelsCard()}
@@ -1311,7 +1312,7 @@ function vSettings() {
         <div class="card"><h3>🔑 Admin password</h3><div class="grid2"><label>Current<input id="pwO" type="password"></label><label>New (6+ chars)<input id="pwN" type="password"></label></div><button class="btn" style="margin-top:12px" onclick="api('changePassword',{oldPassword:val('pwO'),newPassword:val('pwN')}).then(()=>{toast('Password updated');$('pwO').value=$('pwN').value=''}).catch(e=>toast(e.message,true))">Update password</button></div>
       </div>
     </div>
-    <div class="card"><h3>📝 Rules & agreement texts</h3><p class="small muted" style="margin-top:0">You can use these placeholders: {club} {yearStart} {yearEnd} {min} {reserve} {rate} {lateFee} {lateDays}</p>
+    <div class="card"><h3>📝 Rules & agreement texts</h3><p class="small muted" style="margin-top:0">You can use these placeholders: {club} {custodian} {yearStart} {yearEnd} {min} {reserve} {rate} {lateFee} {lateDays}</p>
       <div class="stack">${txt.map(([k, l]) => `<label>${l}<textarea id="tx_${k}" style="min-height:${k === 'RulesText' ? 260 : /Mission|Vision/.test(k) ? 70 : 120}px">${esc(s[k + 'Raw'])}</textarea></label>`).join('')}
       <button class="btn pri" onclick="act('saveTexts',{texts:{${txt.map(([k]) => `${k}:val('tx_${k}')`).join(',')}}},'Texts saved 📜')">Save texts</button></div></div>`;
 }
