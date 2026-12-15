@@ -654,7 +654,7 @@ function membershipGate(m) {
           <div class="stack" style="gap:10px">
             <div><div class="small" style="font-weight:700;margin-bottom:6px">Were you a member of <b>Team Pilot Fund</b>?</div>
               <div class="sigopt" style="margin:0"><label><input type="radio" name="mfPilot" value="Yes" ${m.PriorPilotFund === 'Yes' ? 'checked' : ''}> Yes</label><label><input type="radio" name="mfPilot" value="No" ${m.PriorPilotFund === 'No' ? 'checked' : ''}> No</label></div></div>
-            <label>How many years have you been a member of Little Fortune Club?<select id="mfYears">${[['0', 'New member (less than 1 year)'], ['1', '1 year'], ['2', '2 years'], ['3', '3 years or more']].map(o => `<option value="${o[0]}" ${String(m.PriorYears || 0) === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></label>
+            <label>How many years have you been a member of Little Fortune Club?<select id="mfYears">${[['0', '0 years (just joined, new member)'], ['1', '1 year'], ['2', '2 years'], ['3', '3 years or more']].map(o => `<option value="${o[0]}" ${String(m.PriorYears || 0) === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></label>
             <div class="hint">Only tenured members can be <b>guarantors</b> for non-member borrowers: former Team Pilot Fund members, or members with at least 1 year in the club. The admin will verify your answer.</div>
           </div></div>
         <div><div class="small" style="font-weight:800;margin-bottom:6px">📜 Club Rules</div><div class="legal">${esc(s.RulesText)}</div></div>
